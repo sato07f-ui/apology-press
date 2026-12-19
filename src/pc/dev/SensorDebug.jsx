@@ -6,7 +6,54 @@ import { useEffect, useRef, useState } from 'react'
 import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
+import { isSpeechSupported, startSpeech } from '../sensors/speech.js'
 import styles from './SensorDebug.module.css'
+
+function SpeechPanel() {
+  const speechRef = useRef(null)
+  const [status, setStatus] = useState(isSpeechSupported ? '停止中' : 'このブラウザは非対応です')
+  const [finals, setFinals] = useState([]) // 確定した文 { t, text }
+
+  const handleStart = () => {
+    if (speechRef.current) return
+    setFinals([])
+    setStatus('認識中…（喋ってみてください）')
+    speechRef.current = startSpeech({
+      onFinal: (text, t) => setFinals((prev) => [...prev, { t, text }]),
+      onError: (message) => setStatus(`エラー：${message}`),
+      onEnd: () => {
+        // ステップ 5 では自動で再開しないので、止まったことが分かるように表示する
+        speechRef.current = null
+        setStatus((prev) => (prev.startsWith('エラー') ? prev : '停止しました'))
+      },
+    })
+  }
+
+  const handleStop = () => speechRef.current?.stop()
+
+  useEffect(() => () => speechRef.current?.stop(), [])
+
+  return (
+    <section className={styles.panel}>
+      <h2>音声認識</h2>
+      <div className={styles.buttons}>
+        <button onClick={handleStart} disabled={!isSpeechSupported}>
+          開始
+        </button>
+        <button onClick={handleStop}>停止</button>
+      </div>
+      <p>{status}</p>
+      <ol>
+        {finals.map((f) => (
+          <li key={f.t}>
+            {new Date(f.t).toLocaleTimeString()}：{f.text}
+          </li>
+        ))}
+      </ol>
+      <p className={styles.todo}>途中経過と自動再開はステップ 6 で実装</p>
+    </section>
+  )
+}
 
 /** メーターが振り切れる RMS。普通の声で 0.02〜0.2 くらい */
 const METER_MAX_RMS = 0.3
@@ -139,10 +186,7 @@ export default function SensorDebug() {
 
       <MicPanel />
 
-      <section className={styles.panel}>
-        <h2>音声認識</h2>
-        <p className={styles.todo}>ステップ 5〜6 で実装</p>
-      </section>
+      <SpeechPanel />
 
       <section className={styles.panel}>
         <h2>表情</h2>
