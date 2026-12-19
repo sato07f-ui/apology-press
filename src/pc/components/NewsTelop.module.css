@@ -1,0 +1,50 @@
+/* src/pc/components/NewsTelop.module.css */
+.telop {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  border: 2px solid #ffffff;
+}
+
+.breaking {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  background: linear-gradient(180deg, #ff1e38 0%, #b50016 100%);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 22px;
+  background: linear-gradient(180deg, #fefefe 0%, #e2e8f0 100%);
+  color: #0f172a;
+}
+
+.headline {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subline {
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #991b1b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

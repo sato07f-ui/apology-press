@@ -14,6 +14,7 @@ export const WORDS = [
   { word: '反省', points: 2 },
   { word: '二度と', points: 2 },
   { word: 'すみません', points: 1 },
+  { word: 'すいません', points: 1 },
   { word: 'ごめんなさい', points: 1 },
   // ネタとして減点
   { word: 'でも', points: -3 },

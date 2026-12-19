@@ -1,0 +1,46 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.connected,
+.disconnected {
+  margin: 0;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.connected {
+  color: #4caf50;
+}
+
+.disconnected {
+  color: #ff9800;
+}
+
+/* QR コードは白地でないと読み取りにくいので、白い枠に入れる */
+.qr {
+  background: #fff;
+  padding: 8px;
+  border-radius: 4px;
+  line-height: 0;
+}
+
+.url {
+  margin: 0;
+  font-family: monospace;
+  font-size: 13px;
+  color: #ccc;
+  word-break: break-all;
+  text-align: center;
+}
+
+.warning {
+  margin: 0;
+  padding: 8px 12px;
+  background: #5a1d1d;
+  border-left: 4px solid #d00;
+  font-size: 13px;
+}
