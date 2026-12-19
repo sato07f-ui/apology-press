@@ -13,6 +13,7 @@ const FALLBACK_RANKING = [
  * @param {{
  *   ranking: import("../../game/ranking.js").RankingEntry[],
  *   sideConnected: boolean,
+ *   sideReceiving: boolean,
  *   sideUrl: string,
  *   onStart: () => void,
  * }} props
@@ -20,6 +21,7 @@ const FALLBACK_RANKING = [
 export default function IdleScreen({
   ranking = FALLBACK_RANKING,
   sideConnected = false,
+  sideReceiving = false,
   sideUrl = typeof window !== 'undefined' ? `${window.location.origin}/side` : '/side',
   onStart,
 }) {
@@ -60,7 +62,7 @@ export default function IdleScreen({
         {/* スマホの接続状態と QR コード */}
         <section style={{ background: '#1e1e1e', padding: 20, borderRadius: 8 }}>
           <h2 style={{ marginTop: 0 }}>横カメラ（スマホ）接続状態</h2>
-          <SideStatus connected={sideConnected} url={sideUrl} />
+          <SideStatus connected={sideConnected} receiving={sideReceiving} url={sideUrl} />
         </section>
       </div>
 

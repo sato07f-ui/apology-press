@@ -13,6 +13,7 @@ import FlashLayer from '../components/FlashLayer'
  *   interimText: string,
  *   latestAngle: number | null,
  *   sideConnected: boolean,
+ *   sideReceiving: boolean,
  * }} props
  */
 export default function PressScreen({
@@ -22,7 +23,15 @@ export default function PressScreen({
   interimText,
   latestAngle,
   sideConnected,
+  sideReceiving,
 }) {
+  // スマホの警告。未接続と、接続しているのに角度が届かない（画面が消えたなど）を分けて出す
+  const sideWarning = !sideConnected
+    ? 'スマホ未接続（お辞儀 0 点）'
+    : !sideReceiving
+      ? 'スマホから角度が届いていません（画面が消えていないか確認）'
+      : null
+
   return (
     <main
       style={{
@@ -48,8 +57,8 @@ export default function PressScreen({
         <LiveBadge />
       </div>
 
-      {/* 右上：スマホ未接続警告（暫定） */}
-      {!sideConnected && (
+      {/* 右上：スマホの警告（暫定） */}
+      {sideWarning && (
         <div
           style={{
             position: 'absolute',
@@ -63,7 +72,7 @@ export default function PressScreen({
             fontSize: 14,
           }}
         >
-          スマホ未接続（お辞儀 0 点）
+          {sideWarning}
         </div>
       )}
 

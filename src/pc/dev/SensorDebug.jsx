@@ -22,7 +22,7 @@ function SidePanel() {
   const countsRef = useRef({ total: 0, rejected: 0 }) // 1 秒間に届いた数と、捨てた数
   const [rate, setRate] = useState({ total: 0, rejected: 0 })
 
-  const { connected, latestAngle } = useSideConnection((sample) => {
+  const { connected, receiving, latestAngle } = useSideConnection((sample) => {
     countsRef.current.total += 1
     if (sample.angle === null) countsRef.current.rejected += 1
   })
@@ -39,6 +39,9 @@ function SidePanel() {
     <section className={styles.panel}>
       <h2>スマホの角度</h2>
       <p className={connected ? styles.speaking : styles.silent}>{connected ? '● スマホ接続中' : '○ スマホ未接続'}</p>
+      <p className={receiving ? styles.speaking : styles.silent}>
+        {receiving ? '● 角度が届いている' : '○ 角度が届いていない（画面オフ・カメラ起動中など）'}
+      </p>
       <p>現在の角度：{latestAngle === null ? '—（検出できない、または信頼度が低い）' : `${latestAngle.toFixed(1)}°`}</p>
       <p>
         受信：{rate.total} 回/秒（うち使わなかった角度：{rate.rejected} 回）

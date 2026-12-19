@@ -59,6 +59,7 @@ export default function PcApp() {
   // TODO(B): usePressSession が options.onAngle を呼び、sideConnected を返すようにする
   const session = usePressSession({ videoRef, onAngle })
   const sideConnected = session.sideConnected ?? false
+  const sideReceiving = session.sideReceiving ?? false
   // usePressSession は描画のたびに新しいオブジェクトを返しうるので、ref 経由で呼ぶ
   // （コールバックが変わると、カウントダウンや会見中のタイマーがやり直しになるため）
   const sessionRef = useRef(session)
@@ -168,6 +169,7 @@ export default function PcApp() {
           interimText={session.interimText}
           latestAngle={session.latestAngle}
           sideConnected={sideConnected}
+          sideReceiving={sideReceiving}
         />
       )
     case PHASE.RESULT:
@@ -178,6 +180,7 @@ export default function PcApp() {
         <IdleScreen
           ranking={ranking}
           sideConnected={sideConnected}
+          sideReceiving={sideReceiving}
           sideUrl={`${location.origin}/side`}
           onStart={startEntry}
         />
