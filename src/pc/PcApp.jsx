@@ -89,9 +89,20 @@ export default function PcApp() {
     detectorRef.current = createBowDetector()
     startedAtRef.current = Date.now()
     finishedRef.current = false
-    sessionRef.current.start(infoRef.current)
+    // 記録はここでは始めない。会見画面（の video 要素）が描画されたあと、下の useEffect で始める
     setPhase(PHASE.PRESS)
   }, [])
+
+  // 会見画面が描画されたら記録を始める。
+  // usePressSession は start の時点で videoRef.current（会見画面の <video>）にカメラを映すので、
+  // 画面が切り替わる前に start すると video 要素がまだなく、カメラと表情が記録されない（#28）。
+  // useEffect は描画して ref に要素が入ったあとに動くので、ここなら video 要素が必ずある。
+  useEffect(() => {
+    if (phase !== PHASE.PRESS) return
+    // finishedRef が true のまま＝startPress を通っていない（開発用の /pc?screen=press など）。記録はしない
+    if (finishedRef.current) return
+    sessionRef.current.start(infoRef.current)
+  }, [phase])
 
   const finish = useCallback(
     (endReason) => {
