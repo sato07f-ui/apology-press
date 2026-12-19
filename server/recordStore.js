@@ -12,8 +12,11 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024
 const MAX_FILES = 500
 /** 保存したファイルの名前の形（timestampOf ＋ 重なったときの -2 など）。これ以外は読ませない */
 const FILE_PATTERN = /^\d{8}-\d{6}(-\d+)?\.json$/
-/** 保存形式の版。記録の形を変えたら上げる（読み込む側で古い記録を見分けるため） */
-const FORMAT = 1
+/**
+ * 保存形式の版。記録の形を変えたら上げる（読み込む側で古い記録を見分けるため）。
+ * 1：最初の形、2：faceSamples に頭の向き・位置と視線（yaw, pitch, roll, noseX, noseY, gazeX）を追加
+ */
+const FORMAT = 2
 
 /** 2026-12-20T13:05:09 → 20261220-130509（ローカル時刻） */
 function timestampOf(ms) {

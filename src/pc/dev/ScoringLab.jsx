@@ -6,8 +6,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { analyzeRecord, columnAverage, COLUMNS, formatCell } from './scoreLab.js'
 import styles from './ScoringLab.module.css'
 
-/** このページが読める保存形式の版（server/recordStore.js の FORMAT） */
-const SUPPORTED_FORMAT = 1
+/**
+ * このページが読める保存形式の版（server/recordStore.js の FORMAT）。
+ * 1 の記録には頭の向きがないので、頭の動きを使う列は「—」や 0 点になる。
+ */
+const SUPPORTED_FORMATS = [1, 2]
 
 async function fetchJson(url) {
   const res = await fetch(url)
@@ -20,10 +23,10 @@ async function fetchJson(url) {
 async function loadRow(file) {
   try {
     const saved = await fetchJson(`/dev/records/${encodeURIComponent(file)}`)
-    if (saved.format !== SUPPORTED_FORMAT) {
+    if (!SUPPORTED_FORMATS.includes(saved.format)) {
       return { file, error: `保存形式 ${saved.format} には対応していません` }
     }
-    return { file, record: saved.record, analysis: analyzeRecord(saved.record) }
+    return { file, format: saved.format, record: saved.record, analysis: analyzeRecord(saved.record) }
   } catch (error) {
     return { file, error: String(error.message ?? error) }
   }

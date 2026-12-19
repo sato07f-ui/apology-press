@@ -38,6 +38,27 @@ export const FACE = {
   MIN_DETECTED_RATIO: 0.3,
 }
 
+/**
+ * 【検証中・パターン1】落ち着き（頭の動き・視線の動き）。今はまだ合計点には入れず、/debug/scoring で比べるだけ。
+ * 仕組み：src/game/composure.js
+ * 1 秒あたりの動きの量が FULL 以下なら満点、ZERO 以上なら 0 点、その間は直線で下がる。
+ * 値は仮。保存した記録の「頭(°/秒)」「視線(/秒)」を見て決め直す。
+ */
+export const COMPOSURE = {
+  /** 頭の動き（左右の首振り ＋ 首かしげ の角度の変化、度/秒） */
+  HEAD_SPEED_FULL: 5,
+  HEAD_SPEED_ZERO: 40,
+  /** 視線の動き（左右の視線の変化、-1〜1 の値の変化/秒） */
+  GAZE_SPEED_FULL: 0.3,
+  GAZE_SPEED_ZERO: 3,
+  /** 頭と視線の比重（足して 1） */
+  HEAD_SHARE: 0.5,
+  /** 測れた時間（顔が映っていて、お辞儀していない時間）がこれ未満なら、測れなかったとして 0 点（秒） */
+  MIN_MEASURED_SEC: 2,
+  /** 隣り合うサンプルの間がこれより空いていたら、その間の動きは数えない（ミリ秒）。顔を見失った・お辞儀をはさんだなど */
+  MAX_GAP_MS: 300,
+}
+
 /** 称号。min 以上の許し度で、上から順に判定する */
 export const TITLES = [
   { min: 90, title: '謝罪の鉄人' },

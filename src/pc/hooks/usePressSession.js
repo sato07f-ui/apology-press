@@ -25,7 +25,7 @@ export function createEmptySession({ name, scandal }, startedAt) {
     bowSamples: [], // { t, angle }   信頼度が低い角度は angle: null
     audioSamples: [], // { t, rms }
     speakingSegments: [], // { start, end }
-    faceSamples: [], // { t, detected, smile, browInnerUp }
+    faceSamples: [], // { t, detected, smile, browInnerUp, yaw, pitch, roll, noseX, noseY, gazeX }
     transcript: '', // 確定した認識結果をつなげたもの
   }
 }

@@ -3,6 +3,7 @@
 // 新しい採点パターンを試すときは、analyzeRecord に値を足し、COLUMNS に列を足す。
 
 import { WEIGHTS } from '../../config/scoring.js'
+import { measureComposure } from '../../game/composure.js'
 import { faceRatio, scoreSession, speakingSec, volumeStability } from '../../game/scoring.js'
 import { matchWords } from '../../game/wordMatcher.js'
 
@@ -20,10 +21,20 @@ export function analyzeRecord(record) {
   const words = matchWords(record.transcript ?? '')
   const faceSamples = record.faceSamples ?? []
   const detected = faceSamples.filter((s) => s.detected)
+  // パターン1：落ち着き（頭・視線の動き）。今の「声」15 点と置き換えたときの点と合計も出す
+  const composure = measureComposure(faceSamples, record.bowSamples)
+  const composurePoints = Math.round(composure.ratio * WEIGHTS.voice)
 
   return {
     result,
     words,
+    patterns: {
+      p1: {
+        ...composure,
+        points: composurePoints,
+        total: Math.min(100, result.total - result.breakdown.voice + composurePoints),
+      },
+    },
     metrics: {
       // --- 記録そのもの ---
       durationSec: (record.endedAt - record.startedAt) / 1000,
@@ -73,6 +84,13 @@ export const COLUMNS = [
   { group: 'もとの値', label: '顔検出率', get: (a) => a.metrics.faceDetectedRatio, digits: 2 },
   { group: 'もとの値', label: '笑み', get: (a) => a.metrics.smileAvg, digits: 2 },
   { group: 'もとの値', label: '困り眉', get: (a) => a.metrics.browAvg, digits: 2 },
+
+  // パターン1：落ち着き（頭・視線の動き）を「声」の代わりに入れたら
+  { group: 'P1 頭・視線', label: '測れた(秒)', get: (a) => a.patterns.p1.measuredSec, digits: 1 },
+  { group: 'P1 頭・視線', label: '頭(°/秒)', get: (a) => a.patterns.p1.headSpeed, digits: 1 },
+  { group: 'P1 頭・視線', label: '視線(/秒)', get: (a) => a.patterns.p1.gazeSpeed, digits: 2 },
+  { group: 'P1 頭・視線', label: `点/${WEIGHTS.voice}`, get: (a) => a.patterns.p1.points, digits: 0 },
+  { group: 'P1 頭・視線', label: '合計(声→P1)', get: (a) => a.patterns.p1.total, digits: 0, strong: true },
 ]
 
 /** 列の値を表示用の文字にする */
