@@ -89,3 +89,13 @@
   margin-top: 8px;
   background: #000;
 }
+
+.pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  background: #15171c;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

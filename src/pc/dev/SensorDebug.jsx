@@ -6,11 +6,46 @@ import { FaceLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
 import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
 import { createVisionTask, MODEL_PATHS } from '../../shared/mediapipe.js'
+import { usePressSession } from '../hooks/usePressSession.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
 import { startFaceTracker } from '../sensors/faceTracker.js'
 import { isSpeechSupported, startSpeech } from '../sensors/speech.js'
 import styles from './SensorDebug.module.css'
+
+/** 記録を表示用に要約する。配列は件数と最初の 1 件だけにする（全部出すと長すぎるため） */
+const summarizeSession = (session) =>
+  Object.fromEntries(
+    Object.entries(session).map(([key, value]) =>
+      Array.isArray(value) ? [key, `${value.length} 件　例：${JSON.stringify(value[0] ?? null)}`] : [key, value],
+    ),
+  )
+
+/** usePressSession で「会見の記録」が作れるかを確かめる */
+function SessionPanel() {
+  const session = usePressSession({ videoRef: null })
+  const [lastRecord, setLastRecord] = useState(null)
+
+  const handleStart = () => {
+    setLastRecord(null)
+    session.start({ name: 'テスト', scandal: '確認用ページで記録を試した' })
+  }
+
+  const handleStop = () => setLastRecord(session.stop('timeout'))
+
+  return (
+    <section className={styles.panel}>
+      <h2>会見の記録</h2>
+      <div className={styles.buttons}>
+        <button onClick={handleStart}>記録開始</button>
+        <button onClick={handleStop}>記録終了</button>
+      </div>
+      <p>{session.recording ? '● 記録中' : '○ 停止中'}</p>
+      {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
+      <p className={styles.todo}>センサーとのつなぎ込みはステップ 10〜12 で実装</p>
+    </section>
+  )
+}
 
 /** 0〜1 の値を横棒で表示する */
 function Bar({ label, value }) {
@@ -316,10 +351,7 @@ export default function SensorDebug() {
 
       <FacePanel />
 
-      <section className={styles.panel}>
-        <h2>会見の記録</h2>
-        <p className={styles.todo}>ステップ 9〜11 で実装</p>
-      </section>
+      <SessionPanel />
 
       <section className={styles.panel}>
         <h2>スマホの角度</h2>
