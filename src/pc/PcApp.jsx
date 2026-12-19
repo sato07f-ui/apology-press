@@ -1,215 +1,175 @@
-import { useEffect, useRef, useState } from "react";
-import { APP } from "../config/app.js";
-import { SCORING } from "../config/scoring.js";
-import { createBowDetector } from "../game/bowDetector.js";
-import { calculateScore } from "../game/scoring.js";
-import { pickScandal, formatTelop } from "../game/scandal.js";
-import { addEntry, getTop, resetRanking } from "../game/ranking.js";
-import { usePressSession } from "./dev/mockSession.js";
+// PC 画面（/pc）の状態遷移。担当：D
+// 仕様：docs/要件定義書.md §3.2
+// B のセンサー（usePressSession）と C の画面（screens/）をつなぐ。
 
-const LABELS = {
-  bowDepth: "お辞儀の深さ",
-  bowDuration: "お辞儀の長さ",
-  words: "ワード",
-  voice: "声",
-  face: "表情",
-};
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PRESS_TIME_LIMIT_SEC, RANKING_SIZE } from '../config/app.js'
+import { createBowDetector } from '../game/bowDetector.js'
+import { loadRanking, resetRanking, saveResult } from '../game/ranking.js'
+import { pickScandal } from '../game/scandal.js'
+import { scoreSession } from '../game/scoring.js'
+import { sampleResult } from '../mocks/sampleResult.js'
+import { usePressSession } from './hooks/usePressSession.js'
+import CountdownScreen from './screens/CountdownScreen.jsx'
+import EntryScreen from './screens/EntryScreen.jsx'
+import IdleScreen from './screens/IdleScreen.jsx'
+import PressScreen from './screens/PressScreen.jsx'
+import ResultScreen from './screens/ResultScreen.jsx'
+
+const PHASE = {
+  IDLE: 'IDLE',
+  ENTRY: 'ENTRY',
+  COUNTDOWN: 'COUNTDOWN',
+  PRESS: 'PRESS',
+  RESULT: 'RESULT',
+}
+
+/** 会見中、終了条件を調べる間隔（ミリ秒） */
+const PRESS_TICK_MS = 100
+
+/**
+ * 開発用：/pc?screen=result のように指定すると、その画面を仮データで直接表示する。
+ * C が画面を作るときに使う。結合が終わったら消してよい。
+ */
+function getForcedPhase() {
+  const screen = new URLSearchParams(location.search).get('screen')
+  return screen ? PHASE[screen.toUpperCase()] : undefined
+}
+
+const topRanking = () => loadRanking().slice(0, RANKING_SIZE)
 
 export default function PcApp() {
-  const session = usePressSession();
-  const [phase, setPhase] = useState("IDLE");
-  const [name, setName] = useState("");
-  const [scandal, setScandal] = useState("");
-  const [count, setCount] = useState(APP.COUNTDOWN_SEC);
-  const [elapsed, setElapsed] = useState(0);
-  const [outcome, setOutcome] = useState(null);
-  const [top, setTop] = useState(() => getTop(APP.TOP_N));
+  const [phase, setPhase] = useState(() => getForcedPhase() ?? PHASE.IDLE)
+  const [name, setName] = useState('佐藤')
+  const [scandal, setScandal] = useState('社内の冷蔵庫のプリンを無断で食べた')
+  const [ranking, setRanking] = useState(topRanking)
+  const [outcome, setOutcome] = useState({ result: sampleResult, rank: 2 })
 
-  const nameRef = useRef("");
-  const scandalRef = useRef("");
-  const detectorRef = useRef(null);
-  const fedRef = useRef(0);
-  const startedAtRef = useRef(0);
-  const finishedRef = useRef(true);
+  const videoRef = useRef(null)
+  const detectorRef = useRef(null)
+  const startedAtRef = useRef(0)
+  const finishedRef = useRef(true)
+  const infoRef = useRef({ name: '', scandal: '' })
 
-  function goIdle() {
+  // 角度が届くたびにお辞儀の判定へ流す（会見中だけ）
+  const onAngle = useCallback(({ t, angle }) => {
+    if (!finishedRef.current) detectorRef.current?.push(angle, t)
+  }, [])
+
+  // TODO(B): usePressSession が options.onAngle を呼び、sideConnected を返すようにする
+  const session = usePressSession({ videoRef, onAngle })
+  const sideConnected = session.sideConnected ?? false
+  // usePressSession は描画のたびに新しいオブジェクトを返しうるので、ref 経由で呼ぶ
+  // （コールバックが変わると、カウントダウンや会見中のタイマーがやり直しになるため）
+  const sessionRef = useRef(session)
+  useEffect(() => {
+    sessionRef.current = session
+  })
+
+  const goIdle = useCallback(() => {
     if (!finishedRef.current) {
-      finishedRef.current = true;
-      session.stop("timeout");
+      finishedRef.current = true
+      sessionRef.current.stop('timeout')
     }
-    setTop(getTop(APP.TOP_N));
-    setPhase("IDLE");
-  }
+    setRanking(topRanking())
+    setPhase(PHASE.IDLE)
+  }, [])
 
-  function startEntry() {
-    setName("");
-    setPhase("ENTRY");
-  }
+  const startEntry = useCallback(() => setPhase(PHASE.ENTRY), [])
 
-  function confirmName() {
-    const finalName = name.trim().slice(0, APP.NAME_MAX_LENGTH) || APP.ANONYMOUS_NAME;
-    const picked = pickScandal();
-    nameRef.current = finalName;
-    scandalRef.current = picked;
-    setScandal(picked);
-    setCount(APP.COUNTDOWN_SEC);
-    setPhase("COUNTDOWN");
-  }
+  const confirmName = useCallback((entered) => {
+    const picked = pickScandal(infoRef.current.scandal)
+    infoRef.current = { name: entered, scandal: picked }
+    setName(entered)
+    setScandal(picked)
+    setPhase(PHASE.COUNTDOWN)
+  }, [])
 
-  function startPress() {
-    detectorRef.current = createBowDetector();
-    fedRef.current = 0;
-    startedAtRef.current = Date.now();
-    finishedRef.current = false;
-    session.start({ name: nameRef.current, scandal: scandalRef.current });
-    setElapsed(0);
-    setPhase("PRESS");
-  }
+  const startPress = useCallback(() => {
+    detectorRef.current = createBowDetector()
+    startedAtRef.current = Date.now()
+    finishedRef.current = false
+    sessionRef.current.start(infoRef.current)
+    setPhase(PHASE.PRESS)
+  }, [])
 
-  function finish(endReason) {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    const record = session.stop(endReason);
-    const scored = calculateScore(record);
-    const bowMissing = !record.bowSamples.some((s) => s.angle != null);
-    const { rank, total: entryCount } = addEntry({
-      name: record.name,
-      score: scored.total,
-      title: scored.title,
-    });
-    setOutcome({ scored, rank, entryCount, bowMissing });
-    setPhase("RESULT");
-  }
-
-  useEffect(() => {
-    if (phase !== "COUNTDOWN") return;
-    if (count <= 0) {
-      startPress();
-      return;
-    }
-    const id = setTimeout(() => setCount((c) => c - 1), 1000);
-    return () => clearTimeout(id);
-  }, [phase, count]);
-
-  useEffect(() => {
-    if (phase !== "PRESS") return;
-    const id = setInterval(() => {
-      const now = Date.now();
-      const samples = session.getBowSamples();
-      for (; fedRef.current < samples.length; fedRef.current += 1) {
-        const s = samples[fedRef.current];
-        detectorRef.current.push(s.angle, s.t);
+  const finish = useCallback(
+    (endReason) => {
+      if (finishedRef.current) return
+      finishedRef.current = true
+      // センサーが未完成の間は stop() が null を返すので、空の記録で採点する（0 点になる）
+      const record = sessionRef.current.stop(endReason) ?? {
+        ...infoRef.current,
+        startedAt: startedAtRef.current,
+        endedAt: Date.now(),
+        endReason,
       }
-      const sec = (now - startedAtRef.current) / 1000;
-      setElapsed(sec);
-      if (detectorRef.current.isFinished(now)) finish("bow");
-      else if (sec >= APP.PRESS_MAX_SEC) finish("timeout");
-    }, 100);
-    return () => clearInterval(id);
-  }, [phase]);
+      const result = scoreSession(record)
+      const rank = saveResult({ name: record.name, total: result.total, title: result.title })
+      setOutcome({ result, rank })
+      setPhase(PHASE.RESULT)
+    },
+    [],
+  )
 
+  // 会見中：お辞儀の終了（§4.3 の 1）か時間切れ（§4.3 の 2）で終わる
   useEffect(() => {
-    if (phase !== "RESULT") return;
-    const id = setTimeout(goIdle, APP.RESULT_SEC * 1000);
-    return () => clearTimeout(id);
-  }, [phase]);
+    if (phase !== PHASE.PRESS) return
+    const id = setInterval(() => {
+      const now = Date.now()
+      if (detectorRef.current?.isFinished(now)) finish('bow')
+      else if (now - startedAtRef.current >= PRESS_TIME_LIMIT_SEC * 1000) finish('timeout')
+    }, PRESS_TICK_MS)
+    return () => clearInterval(id)
+  }, [phase, finish])
 
+  // 画面をまたぐキー操作。Enter / Space などの画面ごとの操作は各画面（C）が受け持つ
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape") {
-        goIdle();
-        return;
-      }
-      if (phase === "IDLE") {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          startEntry();
-        } else if (e.key === "Delete" && e.shiftKey) {
-          if (window.confirm("ランキングをリセットしますか？")) {
-            resetRanking();
-            setTop([]);
-          }
+      if (e.key === 'Escape') {
+        goIdle()
+      } else if (phase === PHASE.IDLE && e.key === 'Delete' && e.shiftKey) {
+        // 運営用：Shift + Delete でランキングをリセット（§5.4）
+        if (window.confirm('ランキングをリセットしますか？')) {
+          resetRanking()
+          setRanking([])
         }
-      } else if (phase === "PRESS" && e.key === "Enter") {
-        finish("bow");
-      } else if (phase === "RESULT") {
-        goIdle();
+      } else if (import.meta.env.DEV && phase === PHASE.PRESS && e.key === 'Enter') {
+        // 開発用：今の記録のまま会見を終える
+        finish('bow')
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [phase]);
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase, goIdle, finish])
 
-  const telop = formatTelop(nameRef.current, scandal);
-
-  return (
-    <main style={{ padding: 32, fontFamily: "sans-serif" }}>
-      {phase === "IDLE" && (
-        <section>
-          <h1>謝罪会見シミュレーター</h1>
-          <p>Enter キーで会見を始める</p>
-          <ol>
-            {top.map((e) => (
-              <li key={e.at}>
-                {e.name}　{e.score}%　{e.title}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {phase === "ENTRY" && (
-        <section>
-          <h1>お名前を入力してください</h1>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") confirmName();
-            }}
-          />
-          <span>
-            {name.trim().length}/{APP.NAME_MAX_LENGTH}
-          </span>
-        </section>
-      )}
-
-      {phase === "COUNTDOWN" && (
-        <section>
-          <h2>{telop}</h2>
-          <h1>{count}</h1>
-        </section>
-      )}
-
-      {phase === "PRESS" && (
-        <section>
-          <h2>{telop}</h2>
-          <p>
-            LIVE　{elapsed.toFixed(1)} / {APP.PRESS_MAX_SEC} 秒
-          </p>
-          <p>開発用：Enter キーで今の記録のまま会見を終える</p>
-        </section>
-      )}
-
-      {phase === "RESULT" && outcome && (
-        <section>
-          <h1>世間の許し度 {outcome.scored.total}%</h1>
-          <h2>{outcome.scored.title}</h2>
-          <p>
-            今回の順位：{outcome.rank}位 / {outcome.entryCount}人中
-          </p>
-          {outcome.bowMissing && <p>お辞儀を計測できませんでした</p>}
-          <ul>
-            {Object.entries(outcome.scored.breakdown).map(([key, score]) => (
-              <li key={key}>
-                {LABELS[key]} {score}/{SCORING.WEIGHTS[key]}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </main>
-  );
+  switch (phase) {
+    case PHASE.ENTRY:
+      return <EntryScreen onSubmit={confirmName} />
+    case PHASE.COUNTDOWN:
+      return <CountdownScreen name={name} scandal={scandal} onDone={startPress} />
+    case PHASE.PRESS:
+      return (
+        <PressScreen
+          name={name}
+          scandal={scandal}
+          videoRef={videoRef}
+          interimText={session.interimText}
+          latestAngle={session.latestAngle}
+          sideConnected={sideConnected}
+        />
+      )
+    case PHASE.RESULT:
+      return <ResultScreen name={name} result={outcome.result} rank={outcome.rank} onDone={goIdle} />
+    case PHASE.IDLE:
+    default:
+      return (
+        <IdleScreen
+          ranking={ranking}
+          sideConnected={sideConnected}
+          sideUrl={`${location.origin}/side`}
+          onStart={startEntry}
+        />
+      )
+  }
 }

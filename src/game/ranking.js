@@ -1,40 +1,56 @@
-import { APP } from "../config/app.js";
+// ランキングの読み書き（localStorage）。担当：D
+// 仕様：docs/要件定義書.md §5.4
 
-const KEY = "apology-press:ranking";
+import { RANKING_MAX_ENTRIES } from '../config/app.js'
 
-function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    const data = raw ? JSON.parse(raw) : [];
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+export const STORAGE_KEY = 'apology-press:ranking'
+
+/**
+ * @typedef {{ name: string, total: number, title: string, playedAt: number }} RankingEntry
+ */
+
+/** 許し度の高い順。同点なら先に遊んだ人が上 */
+function sortEntries(list) {
+  return [...list].sort((a, b) => b.total - a.total || a.playedAt - b.playedAt)
 }
 
 function save(entries) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(entries));
-  } catch {}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
+  } catch {
+    // 容量オーバーや無効化されている場合は保存しない（ゲームは続ける）
+  }
 }
 
-function sortEntries(list) {
-  return [...list].sort((a, b) => b.score - a.score || a.at - b.at);
+/** @returns {RankingEntry[]} 許し度の高い順 */
+export function loadRanking() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    const data = raw ? JSON.parse(raw) : []
+    return Array.isArray(data) ? sortEntries(data) : []
+  } catch {
+    return []
+  }
 }
 
-export function addEntry({ name, score, title }) {
-  const entry = { name, score, title, at: Date.now() };
-  const entries = sortEntries([...load(), entry]);
-  save(entries.slice(0, APP.RANKING_MAX));
-  return { rank: entries.indexOf(entry) + 1, total: entries.length };
+/**
+ * 結果を保存し、今回の順位（1 始まり）を返す。
+ * 保存するのは上位 RANKING_MAX_ENTRIES 件まで。順位は切り捨て前の全体で数える。
+ * @param {RankingEntry} entry
+ * @returns {number}
+ */
+export function saveResult(entry) {
+  const record = { ...entry, playedAt: entry.playedAt ?? Date.now() }
+  const entries = sortEntries([...loadRanking(), record])
+  save(entries.slice(0, RANKING_MAX_ENTRIES))
+  return entries.indexOf(record) + 1
 }
 
-export function getTop(n) {
-  return sortEntries(load()).slice(0, n);
-}
-
+/** ランキングを全部消す（運営用） */
 export function resetRanking() {
   try {
-    localStorage.removeItem(KEY);
-  } catch {}
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // 消せなくても続ける
+  }
 }

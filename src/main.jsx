@@ -1,17 +1,24 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import RoleSelect from "./RoleSelect.jsx";
-import PcApp from "./pc/PcApp.jsx";
+// 起動点とルーティング。担当：D
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import './index.css'
+import RoleSelect from './RoleSelect.jsx'
+import PcApp from './pc/PcApp.jsx'
+import SensorDebug from './pc/dev/SensorDebug.jsx'
+import SideApp from './side/SideApp.jsx'
 
-const SideApp = () => <main style={{ padding: 32 }}>/side（スマホ側の画面に差し替え）</main>;
-
-createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
-    <Routes>
-      <Route path="/" element={<RoleSelect />} />
-      <Route path="/pc" element={<PcApp />} />
-      <Route path="/side" element={<SideApp />} />
-    </Routes>
-  </BrowserRouter>
-);
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<RoleSelect />} />
+        <Route path="/pc" element={<PcApp />} />
+        <Route path="/side" element={<SideApp />} />
+        {/* 開発用：センサーの確認用ページ（担当 B）。npm run dev のときだけ有効 */}
+        {import.meta.env.DEV && <Route path="/debug/sensors" element={<SensorDebug />} />}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  </StrictMode>,
+)
