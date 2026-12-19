@@ -71,3 +71,21 @@
   color: var(--color-muted);
   font-style: italic;
 }
+
+.barRow {
+  display: grid;
+  grid-template-columns: 160px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.barLabel {
+  font-size: 14px;
+}
+
+.videoSmall {
+  width: 240px;
+  margin-top: 8px;
+  background: #000;
+}
