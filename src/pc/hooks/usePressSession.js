@@ -46,6 +46,8 @@ export function createEmptySession({ name, scandal }, startedAt) {
  *   sensorError: string | null,                            // センサーが起動できなかったときのメッセージ
  *   sideConnected: boolean,                                // スマホがつながっているか（記録中でなくても）
  *   latestAngle: number | null,                            // 現在のお辞儀角度（表示・演出用、10 回/秒に間引き）
+ *   getSpeechState: () => { speaking: boolean, lastSpeechEndAt: number | null },
+ *                                                          // 今話しているか・最後に話し終えた時刻（会見の終了判定用）
  * }}
  */
 export function usePressSession(options) {
@@ -181,6 +183,19 @@ export function usePressSession(options) {
     [stopSensors],
   )
 
+  /**
+   * 今話しているか、最後に話し終えた時刻（Date.now() の値）を返す。会見の終了判定に使う。
+   * 何度も呼ばれる（100ms ごと）ので state にはせず、記録中の発話区間から毎回読み出す。
+   * 記録していない・まだ一度も話していないときは { speaking: false, lastSpeechEndAt: null }。
+   */
+  const getSpeechState = useCallback(() => {
+    const last = sessionRef.current?.speakingSegments.at(-1)
+    return {
+      speaking: last != null && last.end == null, // 終わりが入っていない区間＝話している途中
+      lastSpeechEndAt: last?.end ?? null,
+    }
+  }, [])
+
   // 画面を離れたら（コンポーネントが消えたら）センサーを止める
   useEffect(() => stopSensors, [stopSensors])
 
@@ -192,5 +207,6 @@ export function usePressSession(options) {
     sensorError,
     sideConnected,
     latestAngle,
+    getSpeechState,
   }
 }

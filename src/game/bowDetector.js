@@ -3,7 +3,6 @@
 // 純粋な関数。画面やセンサーに依存させないこと。
 
 import { BOW_END_DEG, BOW_MAX_GAP_MS, BOW_START_DEG, BOW_VALID_DEG } from '../config/bow.js'
-import { PRESS_END_DELAY_MS } from '../config/app.js'
 
 const EMPTY_RESULT = { startAt: null, peakAt: null, endAt: null, maxAngle: 0, validDurationMs: 0 }
 
@@ -54,21 +53,18 @@ export function createBowDetector() {
   }
 
   /**
-   * 会見を終了してよいか（§4.3 の 1）。
-   * BOW_VALID_DEG 以上のお辞儀のあと、BOW_END_DEG まで戻ってから PRESS_END_DELAY_MS 経過した。
-   * @param {number} now
+   * 有効なお辞儀を済ませて、今は顔を上げているなら、顔を上げた時刻を返す。そうでなければ null。
+   * 「有効なお辞儀」は BOW_VALID_DEG 以上まで下げたお辞儀。「顔を上げた」は BOW_END_DEG まで戻ったこと。
+   * 会見の終了判定（src/game/pressEnd.js、§4.3 の 1）に使う。
+   * @returns {number | null}
    */
-  function isFinished(now) {
-    return (
-      best !== null &&
-      best.maxAngle >= BOW_VALID_DEG &&
-      current === null &&
-      lastEndAt !== null &&
-      now - lastEndAt >= PRESS_END_DELAY_MS
-    )
+  function uprightSince() {
+    if (best === null || best.maxAngle < BOW_VALID_DEG) return null
+    if (current !== null) return null // お辞儀の途中
+    return lastEndAt
   }
 
-  return { push, result, isFinished }
+  return { push, result, uprightSince }
 }
 
 /**
