@@ -40,9 +40,15 @@ function SessionPanel() {
         <button onClick={handleStart}>記録開始</button>
         <button onClick={handleStop}>記録終了</button>
       </div>
-      <p>{session.recording ? '● 記録中' : '○ 停止中'}</p>
+      <p>{session.recording ? '● 記録中（喋ってみてください）' : '○ 停止中'}</p>
+      {session.sensorError && <p>エラー：{session.sensorError}</p>}
+      {session.recording && (
+        <p>
+          字幕：<span className={styles.interim}>{session.interimText || '—'}</span>
+        </p>
+      )}
       {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
-      <p className={styles.todo}>センサーとのつなぎ込みはステップ 10〜12 で実装</p>
+      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識。表情と角度はステップ 11〜12</p>
     </section>
   )
 }
