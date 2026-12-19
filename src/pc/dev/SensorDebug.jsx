@@ -77,6 +77,10 @@ function SessionPanel() {
         <button onClick={handleStop}>記録終了</button>
       </div>
       <p>{session.recording ? '● 記録中（喋ってみてください）' : '○ 停止中'}</p>
+      <p>
+        スマホ：{session.sideConnected ? '接続中' : '未接続'}　角度：
+        {session.latestAngle === null ? '—' : `${session.latestAngle.toFixed(1)}°`}
+      </p>
       {session.sensorError && <p>エラー：{session.sensorError}</p>}
       {session.recording && (
         <p>
@@ -86,7 +90,7 @@ function SessionPanel() {
       {/* usePressSession がこの video 要素にカメラを映す。start の時点で画面にある必要があるので常に置いておく */}
       <video ref={videoRef} className={styles.videoSmall} />
       {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
-      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識・表情。角度はステップ 12</p>
+      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識・表情・スマホの角度（記録中に届いた分が bowSamples に入る）</p>
     </section>
   )
 }

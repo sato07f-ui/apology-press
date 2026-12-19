@@ -7,6 +7,7 @@ import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
 import { startFaceTracker } from '../sensors/faceTracker.js'
 import { startSpeech } from '../sensors/speech.js'
+import { useSideConnection } from './useSideConnection.js'
 
 /**
  * 空の「会見の記録」を作る。形は docs/ディレクトリ構成.md §4.1 と一致させること。
@@ -21,7 +22,7 @@ export function createEmptySession({ name, scandal }, startedAt) {
     endedAt: null,
     endReason: null,
 
-    bowSamples: [], // { t, angle }          ステップ 12 でつなぐ
+    bowSamples: [], // { t, angle }   信頼度が低い角度は angle: null
     audioSamples: [], // { t, rms }
     speakingSegments: [], // { start, end }
     faceSamples: [], // { t, detected, smile, browInnerUp }
@@ -30,16 +31,21 @@ export function createEmptySession({ name, scandal }, startedAt) {
 }
 
 /**
- * @param {{ videoRef: import('react').RefObject<HTMLVideoElement> | null }} options
- *   カメラ映像を映す video 要素。start を呼ぶ時点で画面に置かれている（ref に要素が入っている）こと。
- *   null なら、カメラと表情解析は使わない。
+ * @param {{
+ *   videoRef: import('react').RefObject<HTMLVideoElement> | null,
+ *   onAngle?: (sample: { t: number, angle: number | null }) => void,
+ * }} options
+ *   videoRef：カメラ映像を映す video 要素。start を呼ぶ時点で画面に置かれている（ref に要素が入っている）こと。
+ *             null なら、カメラと表情解析は使わない。
+ *   onAngle：スマホから角度が届くたびに呼ばれる（記録中かどうかに関係なく）。D がお辞儀の判定に使う。
  * @returns {{
  *   start: (info: { name: string, scandal: string }) => void,
  *   stop: (endReason: 'bow' | 'timeout') => object | null,  // §4.1 の「会見の記録」を返す
  *   recording: boolean,                                    // 記録中かどうか
  *   interimText: string,                                   // 字幕の途中経過
  *   sensorError: string | null,                            // センサーが起動できなかったときのメッセージ
- *   latestAngle: number | null,                            // 現在のお辞儀角度（ステップ 12）
+ *   sideConnected: boolean,                                // スマホがつながっているか（記録中でなくても）
+ *   latestAngle: number | null,                            // 現在のお辞儀角度（表示・演出用、10 回/秒に間引き）
  * }}
  */
 export function usePressSession(options) {
@@ -47,6 +53,19 @@ export function usePressSession(options) {
 
   // 記録中の会見。センサーから何度も書き足すので ref に入れる
   const sessionRef = useRef(null)
+
+  // --- スマホの角度 ---
+  // スマホとの接続は、会見中だけでなく画面を開いている間ずっと保つ（待機画面でも接続状態を出すため）。
+  // 角度は届くたびに呼び出し側へ渡し、記録中ならその会見の記録にも書き足す。
+  const onAngleRef = useRef(options?.onAngle)
+  useEffect(() => {
+    onAngleRef.current = options?.onAngle
+  })
+  const handleAngle = useCallback((sample) => {
+    sessionRef.current?.bowSamples.push(sample)
+    onAngleRef.current?.(sample)
+  }, [])
+  const { connected: sideConnected, latestAngle } = useSideConnection(handleAngle)
   // 動いているセンサーを止める関数の一覧
   const stoppersRef = useRef([])
   // 画面の表示に使うものだけ state にする
@@ -171,6 +190,7 @@ export function usePressSession(options) {
     recording,
     interimText,
     sensorError,
-    latestAngle: null,
+    sideConnected,
+    latestAngle,
   }
 }
