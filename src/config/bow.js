@@ -16,6 +16,13 @@ export const BOW_END_DEG = 10
  */
 export const BOW_MAX_GAP_MS = 500
 
+/**
+ * 角度の信頼度（肩と腰の visibility の低い方、0〜1）がこれ未満なら、その角度は使わない（null 扱い）。
+ * 体の一部が画面の外に出たり隠れたりしたときの、でたらめな角度で高得点になるのを防ぐ。
+ * PC 側（useSideConnection）で判定する。会場で実機の値を見て調整する。追加：B
+ */
+export const MIN_POSE_CONFIDENCE = 0.5
+
 /** スマホ側の角度の平滑化（指数移動平均）の係数。大きいほど反応が速く、揺れやすい */
 export const ANGLE_SMOOTHING = 0.3
 
