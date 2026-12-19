@@ -1,0 +1,44 @@
+/* src/pc/components/FlashLayer.module.css */
+.layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  overflow: hidden;
+}
+
+/* 全画面フラッシュ（1秒あたり最大3回まで制御） */
+.fullFlash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+
+.fullFlashActive {
+  opacity: 0.72;
+  transition: none;
+}
+
+/* 画面端のストロボ（角度・intensity が高いときの連写感） */
+.edgeStrobe {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 90px 26px rgba(255, 255, 255, 0.92),
+    inset 0 0 18px 4px rgba(255, 250, 220, 0.95);
+  transition: opacity 75ms ease-out;
+}
+
+.edgeStrobeActive {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fullFlash,
+  .edgeStrobe {
+    display: none;
+  }
+}
