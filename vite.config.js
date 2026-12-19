@@ -10,7 +10,6 @@ export default defineConfig(({ mode }) => ({
     react(),
     // PC ⇔ スマホの WebSocket 中継（/ws）
     wsRelay(),
-    // TODO(A): 予備（同じ Wi-Fi ＋ 自己署名 HTTPS）用に @vitejs/plugin-basic-ssl を、
     // 環境変数などで切り替えて有効にできるようにする
     mode === 'lan' && basicSsl(),
   ],

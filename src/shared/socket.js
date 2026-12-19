@@ -58,12 +58,12 @@ export function connectSocket(role, handlers = {}) {
 
   return {
     send(msg) {
-        if (!closed && ws.readyState === WebSocket.OPEN) {
-           ws.send(JSON.stringify(msg))
-        }
+      if (!closed && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(msg))
+      }
     },
-    close(){
-      if(closed) return
+    close() {
+      if (closed) return
 
       closed = true
       clearTimeout(reconnectTimer)
