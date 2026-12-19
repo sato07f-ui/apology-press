@@ -1,6 +1,7 @@
 // 待機画面。担当：C
 // 仕様：docs/要件定義書.md §3.2（IDLE）
 import { useEffect } from 'react'
+import SideStatus from '../components/SideStatus.jsx'
 
 const FALLBACK_RANKING = [
   { name: 'さとう', total: 92, title: '謝罪の鉄人' },
@@ -56,16 +57,10 @@ export default function IdleScreen({
           </ol>
         </section>
 
-        {/* スマホ接続状態と URL（あとで SideStatus.jsx + qrcode.react に差し替え） */}
+        {/* スマホの接続状態と QR コード */}
         <section style={{ background: '#1e1e1e', padding: 20, borderRadius: 8 }}>
           <h2 style={{ marginTop: 0 }}>横カメラ（スマホ）接続状態</h2>
-          <p style={{ fontSize: 18, fontWeight: 'bold', color: sideConnected ? '#4caf50' : '#ff9800' }}>
-            {sideConnected ? '● 接続済み（計測OK）' : '▲ 未接続（お辞儀スコアが 0 点になります）'}
-          </p>
-          <div style={{ background: '#fff', color: '#111', padding: 12, borderRadius: 4, wordBreak: 'break-all' }}>
-            <div style={{ fontSize: 12, color: '#666' }}>スマホ用 URL（QRコード仮置き）：</div>
-            <code>{sideUrl}</code>
-          </div>
+          <SideStatus connected={sideConnected} url={sideUrl} />
         </section>
       </div>
 
