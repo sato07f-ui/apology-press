@@ -26,3 +26,14 @@
   color: var(--color-muted);
   font-size: 14px;
 }
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.video {
+  width: 100%;
+  background: #000;
+  aspect-ratio: 16 / 9;
+}
