@@ -2,12 +2,46 @@
 // 開発中だけ使う。センサーの出力をそのまま表示して、動いているかを目で確かめる。
 // 本番の画面（screens/）とは関係ないので、見た目にはこだわらない。
 
+import { FaceLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
 import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
+import { createVisionTask, MODEL_PATHS } from '../../shared/mediapipe.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
 import { isSpeechSupported, startSpeech } from '../sensors/speech.js'
 import styles from './SensorDebug.module.css'
+
+/** MediaPipe（wasm とモデル）が読み込めるかだけを確かめる */
+function MediaPipePanel() {
+  const [status, setStatus] = useState('未実行')
+
+  const handleTest = async () => {
+    setStatus('読み込み中…')
+    const startedAt = performance.now()
+    try {
+      const { task, delegate } = await createVisionTask(FaceLandmarker, MODEL_PATHS.face, {
+        runningMode: 'VIDEO',
+      })
+      const ms = Math.round(performance.now() - startedAt)
+      setStatus(`成功：${delegate} で動作（${ms} ms）`)
+      task.close() // 確かめるだけなので、すぐ片付ける
+    } catch (error) {
+      console.error(error)
+      setStatus(`失敗：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  return (
+    <section className={styles.panel}>
+      <h2>MediaPipe（読み込みテスト）</h2>
+      <div className={styles.buttons}>
+        <button onClick={handleTest}>FaceLandmarker を読み込む</button>
+      </div>
+      <p>{status}</p>
+      <p className={styles.todo}>2 回目以降は wasm がキャッシュされるので速くなる</p>
+    </section>
+  )
+}
 
 function SpeechPanel() {
   const speechRef = useRef(null)
@@ -195,6 +229,8 @@ export default function SensorDebug() {
       <MicPanel />
 
       <SpeechPanel />
+
+      <MediaPipePanel />
 
       <section className={styles.panel}>
         <h2>表情</h2>
