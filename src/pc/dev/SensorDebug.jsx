@@ -23,7 +23,8 @@ const summarizeSession = (session) =>
 
 /** usePressSession で「会見の記録」が作れるかを確かめる */
 function SessionPanel() {
-  const session = usePressSession({ videoRef: null })
+  const videoRef = useRef(null)
+  const session = usePressSession({ videoRef })
   const [lastRecord, setLastRecord] = useState(null)
 
   const handleStart = () => {
@@ -47,8 +48,10 @@ function SessionPanel() {
           字幕：<span className={styles.interim}>{session.interimText || '—'}</span>
         </p>
       )}
+      {/* usePressSession がこの video 要素にカメラを映す。start の時点で画面にある必要があるので常に置いておく */}
+      <video ref={videoRef} className={styles.videoSmall} />
       {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
-      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識。表情と角度はステップ 11〜12</p>
+      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識・表情。角度はステップ 12</p>
     </section>
   )
 }

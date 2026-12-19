@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { startAudioMeter } from '../sensors/audioMeter.js'
-import { describeMediaError } from '../sensors/camera.js'
+import { describeMediaError, startCamera } from '../sensors/camera.js'
+import { startFaceTracker } from '../sensors/faceTracker.js'
 import { startSpeech } from '../sensors/speech.js'
 
 /**
@@ -23,13 +24,15 @@ export function createEmptySession({ name, scandal }, startedAt) {
     bowSamples: [], // { t, angle }          ステップ 12 でつなぐ
     audioSamples: [], // { t, rms }
     speakingSegments: [], // { start, end }
-    faceSamples: [], // { t, detected, smile, browInnerUp }  ステップ 11 でつなぐ
+    faceSamples: [], // { t, detected, smile, browInnerUp }
     transcript: '', // 確定した認識結果をつなげたもの
   }
 }
 
 /**
- * @param {{ videoRef: import('react').RefObject<HTMLVideoElement> }} options
+ * @param {{ videoRef: import('react').RefObject<HTMLVideoElement> | null }} options
+ *   カメラ映像を映す video 要素。start を呼ぶ時点で画面に置かれている（ref に要素が入っている）こと。
+ *   null なら、カメラと表情解析は使わない。
  * @returns {{
  *   start: (info: { name: string, scandal: string }) => void,
  *   stop: (endReason: 'bow' | 'timeout') => object | null,  // §4.1 の「会見の記録」を返す
@@ -40,7 +43,7 @@ export function createEmptySession({ name, scandal }, startedAt) {
  * }}
  */
 export function usePressSession(options) {
-  void options // videoRef はステップ 11（表情）で使う
+  const videoRef = options?.videoRef ?? null
 
   // 記録中の会見。センサーから何度も書き足すので ref に入れる
   const sessionRef = useRef(null)
@@ -103,7 +106,36 @@ export function usePressSession(options) {
         stoppersRef.current.push(meter.stop)
       })
       .catch((error) => setSensorError(`マイク：${describeMediaError(error)}`))
-  }, [])
+
+    // --- カメラと表情 ---
+    // 表情解析はカメラの映像が必要なので、カメラ → 表情の順に起動する
+    const video = videoRef?.current
+    if (!video) {
+      console.warn('[usePressSession] video 要素がないため、カメラと表情解析は使いません')
+      return
+    }
+    startCamera(video)
+      .then((camera) => {
+        if (!isCurrent()) {
+          camera.stop()
+          return
+        }
+        stoppersRef.current.push(camera.stop)
+        return startFaceTracker(video, (sample) => isCurrent() && session.faceSamples.push(sample))
+      })
+      .then((face) => {
+        if (!face) return // カメラの時点で中止した
+        if (!isCurrent()) {
+          face.stop()
+          return
+        }
+        stoppersRef.current.push(face.stop)
+      })
+      .catch((error) => {
+        console.error(error)
+        setSensorError(`カメラ・表情：${describeMediaError(error)}`)
+      })
+  }, [videoRef])
 
   const stop = useCallback(
     (endReason) => {
