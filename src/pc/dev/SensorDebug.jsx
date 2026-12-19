@@ -6,10 +6,133 @@ import { FaceLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
 import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
 import { createVisionTask, MODEL_PATHS } from '../../shared/mediapipe.js'
+import { usePressSession } from '../hooks/usePressSession.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
+import { startFaceTracker } from '../sensors/faceTracker.js'
 import { isSpeechSupported, startSpeech } from '../sensors/speech.js'
 import styles from './SensorDebug.module.css'
+
+/** 記録を表示用に要約する。配列は件数と最初の 1 件だけにする（全部出すと長すぎるため） */
+const summarizeSession = (session) =>
+  Object.fromEntries(
+    Object.entries(session).map(([key, value]) =>
+      Array.isArray(value) ? [key, `${value.length} 件　例：${JSON.stringify(value[0] ?? null)}`] : [key, value],
+    ),
+  )
+
+/** usePressSession で「会見の記録」が作れるかを確かめる */
+function SessionPanel() {
+  const session = usePressSession({ videoRef: null })
+  const [lastRecord, setLastRecord] = useState(null)
+
+  const handleStart = () => {
+    setLastRecord(null)
+    session.start({ name: 'テスト', scandal: '確認用ページで記録を試した' })
+  }
+
+  const handleStop = () => setLastRecord(session.stop('timeout'))
+
+  return (
+    <section className={styles.panel}>
+      <h2>会見の記録</h2>
+      <div className={styles.buttons}>
+        <button onClick={handleStart}>記録開始</button>
+        <button onClick={handleStop}>記録終了</button>
+      </div>
+      <p>{session.recording ? '● 記録中（喋ってみてください）' : '○ 停止中'}</p>
+      {session.sensorError && <p>エラー：{session.sensorError}</p>}
+      {session.recording && (
+        <p>
+          字幕：<span className={styles.interim}>{session.interimText || '—'}</span>
+        </p>
+      )}
+      {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
+      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識。表情と角度はステップ 11〜12</p>
+    </section>
+  )
+}
+
+/** 0〜1 の値を横棒で表示する */
+function Bar({ label, value }) {
+  return (
+    <div className={styles.barRow}>
+      <span className={styles.barLabel}>{label}</span>
+      <div className={styles.meter}>
+        <div className={styles.meterBar} style={{ width: `${value * 100}%` }} />
+      </div>
+      <span>{value.toFixed(2)}</span>
+    </div>
+  )
+}
+
+/**
+ * 表情の確認。カメラの枠とは別に、自分でカメラを起動する
+ * （Chrome は同じカメラを複数の場所で同時に使える）。
+ */
+function FacePanel() {
+  const videoRef = useRef(null)
+  const runningRef = useRef(null) // { camera, face }
+  const countRef = useRef(0) // 1 秒間に届いたサンプル数を数える
+  const [status, setStatus] = useState('停止中')
+  const [sample, setSample] = useState({ detected: false, smile: 0, browInnerUp: 0 })
+  const [rate, setRate] = useState(0)
+
+  const handleStart = async () => {
+    if (runningRef.current) return
+    setStatus('起動中…（初回はモデルの読み込みに数秒かかる）')
+    let camera = null
+    try {
+      camera = await startCamera(videoRef.current)
+      const face = await startFaceTracker(videoRef.current, (s) => {
+        countRef.current += 1
+        setSample(s)
+      })
+      runningRef.current = { camera, face }
+      setStatus(`動作中（${face.delegate}）`)
+    } catch (error) {
+      camera?.stop() // 表情解析の起動に失敗したら、起動済みのカメラも止める
+      console.error(error)
+      setStatus(describeMediaError(error))
+    }
+  }
+
+  const handleStop = () => {
+    runningRef.current?.face.stop()
+    runningRef.current?.camera.stop()
+    runningRef.current = null
+    setStatus('停止中')
+  }
+
+  // 1 秒ごとに「実際に何回/秒で届いているか」を表示する
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRate(countRef.current)
+      countRef.current = 0
+    }, 1000)
+    return () => {
+      clearInterval(timer)
+      runningRef.current?.face.stop()
+      runningRef.current?.camera.stop()
+    }
+  }, [])
+
+  return (
+    <section className={styles.panel}>
+      <h2>表情</h2>
+      <div className={styles.buttons}>
+        <button onClick={handleStart}>開始</button>
+        <button onClick={handleStop}>停止</button>
+      </div>
+      <p>
+        {status}　{rate} 回/秒　{sample.detected ? '顔：検出中' : '顔：見つからない'}
+      </p>
+      <Bar label="笑み（smile）" value={sample.smile} />
+      <Bar label="困り眉（browInnerUp）" value={sample.browInnerUp} />
+      <video ref={videoRef} className={styles.videoSmall} />
+    </section>
+  )
+}
 
 /** MediaPipe（wasm とモデル）が読み込めるかだけを確かめる */
 function MediaPipePanel() {
@@ -232,15 +355,9 @@ export default function SensorDebug() {
 
       <MediaPipePanel />
 
-      <section className={styles.panel}>
-        <h2>表情</h2>
-        <p className={styles.todo}>ステップ 8 で実装</p>
-      </section>
+      <FacePanel />
 
-      <section className={styles.panel}>
-        <h2>会見の記録</h2>
-        <p className={styles.todo}>ステップ 9〜11 で実装</p>
-      </section>
+      <SessionPanel />
 
       <section className={styles.panel}>
         <h2>スマホの角度</h2>
