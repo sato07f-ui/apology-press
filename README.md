@@ -7,7 +7,7 @@
 - **PC（正面）:** 会見画面の表示。カメラで表情を、マイクで声と言葉を読み取る
 - **スマホ（横）:** 横から撮影して、お辞儀の角度を PC に送る（映像は送らない）
 
-> ハッカソンで開発中です。MVP の範囲と進み具合は [docs/役割分担.md](docs/役割分担.md) と [Issues](https://github.com/sato07f-ui/apology-press/issues) を参照してください。
+> ハッカソンで開発中です。「(未実装)」と書いてある機能は、まだ動きません。MVP の範囲と進み具合は [docs/役割分担.md](docs/役割分担.md) と [Issues](https://github.com/sato07f-ui/apology-press/issues) を参照してください。
 
 ---
 
@@ -62,11 +62,13 @@ npm run tunnel
 | 端末 | 開く URL | 内容 |
 |---|---|---|
 | PC | `https://xxxx.trycloudflare.com/pc` | 会見画面。展示中は開きっぱなしにする |
-| スマホ | PC の待機画面に出る QR コードを読む（`/side` が開く） | 横カメラ。体験者の真横に置く |
+| スマホ | PC の待機画面に出る QR コードを読む（`/side` が開く）(未実装) | 横カメラ。体験者の真横に置く (未実装) |
 
 `/` を開くと、PC かスマホかを選ぶ画面が出ます（開発中に便利です）。
 
-### 3. 体験の流れ
+### 3. 体験の流れ (未実装)
+
+今は各画面の見た目だけができていて、画面の切り替えと採点はまだ動きません。各画面は下の「開発用の機能」の `/pc?screen=` で確認できます。
 
 1. 待機画面で Enter キーを押す
 2. 名前を入力する（空欄なら「匿名」）
@@ -74,7 +76,11 @@ npm run tunnel
 4. 自由に謝罪して、お辞儀する。顔を上げると会見が終わる（最長 30 秒）
 5. 結果（世間の許し度・称号・内訳・順位）が出て、待機画面に戻る
 
-`Esc` キーでいつでも待機画面に戻れます（運営用）。
+`Esc` キーでいつでも待機画面に戻れます（運営用）(未実装)。
+
+### 会場のネットがつながらないとき (未実装)
+
+PC とスマホを同じ Wi-Fi につなぎ、自己署名の HTTPS で動かす予備の方法を用意する予定です（担当 A）。
 
 ### 開発用の機能
 
@@ -98,13 +104,13 @@ npm run build   # 本番用にビルド（dist/ に出力）
 
 ```mermaid
 flowchart LR
-  subgraph Phone["スマホ（/side）"]
+  subgraph Phone["スマホ（/side）(未実装)"]
     PCam["横カメラ"] --> Pose["骨格推定<br/>MediaPipe Pose"]
     Pose --> Angle["お辞儀の角度"]
   end
 
   subgraph Server["PC：Vite 開発サーバー"]
-    Relay["WebSocket 中継<br/>/ws"]
+    Relay["WebSocket 中継<br/>/ws<br/>(未実装)"]
   end
 
   subgraph PC["PC ブラウザ（/pc）"]
@@ -114,8 +120,8 @@ flowchart LR
     Face --> Session["会見の記録"]
     Audio --> Session
     Speech --> Session
-    Session --> Score["採点"]
-    Score --> Screen["結果画面・ランキング"]
+    Session --> Score["採点<br/>(未実装)"]
+    Score --> Screen["結果画面・ランキング<br/>(ランキングは未実装)"]
   end
 
   Angle -- "角度と信頼度だけ<br/>（約 15 回/秒）" --> Tunnel["Cloudflare Tunnel<br/>HTTPS"]
@@ -129,6 +135,8 @@ flowchart LR
 
 ### 画面遷移（PC）
 
+各画面の見た目はできています。画面の切り替え（下の矢印）は未実装です。
+
 ```mermaid
 stateDiagram-v2
   [*] --> IDLE
@@ -138,7 +146,7 @@ stateDiagram-v2
   PRESS --> RESULT: 顔を上げて 1.5 秒 / 30 秒経過
   RESULT --> IDLE: 15 秒 / キー操作
 
-  IDLE: 待機（ランキング・QR コード）
+  IDLE: 待機（ランキング・QR コード）(QR コードは未実装)
   ENTRY: 名前入力
   COUNTDOWN: 不祥事の発表とカウントダウン
   PRESS: 会見中（計測）
@@ -176,7 +184,7 @@ apology-press/
 | 表情認識・骨格推定 | MediaPipe Tasks Vision（Face Landmarker / Pose Landmarker） |
 | 音声 | Web Audio API、Web Speech API |
 | 通信 | WebSocket（`ws`）、Cloudflare Quick Tunnel |
-| QR コード | qrcode.react |
+| QR コード | qrcode.react (未実装) |
 | Lint | Oxlint |
 
 ## ドキュメント
