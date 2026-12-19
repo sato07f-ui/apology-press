@@ -1,7 +1,7 @@
 // 会見の記録を保存する（Vite プラグイン。Node 側で動く）。担当：B（採点の検証用）
 // 採点基準を比べるため、PC から届いた「会見の記録」（docs/ディレクトリ構成.md §4.1）を
 // records/ フォルダに JSON で保存する。npm run dev のときだけ動く（本番のビルドには入らない）。
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 /** 保存先のフォルダ名。プロジェクト直下に作る（.gitignore 済み。名前や発言が入るので共有しない） */
@@ -10,6 +10,8 @@ const RECORDS_DIR_NAME = 'records'
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 /** 保存するファイル数の上限。トンネル経由で誰でも送れるので、ディスクを埋められないようにする */
 const MAX_FILES = 500
+/** 保存したファイルの名前の形（timestampOf ＋ 重なったときの -2 など）。これ以外は読ませない */
+const FILE_PATTERN = /^\d{8}-\d{6}(-\d+)?\.json$/
 /** 保存形式の版。記録の形を変えたら上げる（読み込む側で古い記録を見分けるため） */
 const FORMAT = 1
 
@@ -48,9 +50,23 @@ function send(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
+/** records/ にある記録のファイル名を、新しい順に返す。フォルダがまだなければ空 */
+async function listRecordFiles(recordsDir) {
+  try {
+    const files = await readdir(recordsDir)
+    return files.filter((f) => FILE_PATTERN.test(f)).sort().reverse()
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
+}
+
 /**
- * POST /dev/records で会見の記録を受け取り、records/<日時>.json に保存する。
- * ファイル名はサーバー側で決める（送り手が決めた名前は使わない）。
+ * 会見の記録の保存と読み込み。
+ * - POST /dev/records：記録を受け取り、records/<日時>.json に保存する。
+ *   ファイル名はサーバー側で決める（送り手が決めた名前は使わない）。
+ * - GET /dev/records：保存したファイル名の一覧（新しい順）
+ * - GET /dev/records/<ファイル名>：保存したファイルの中身
  * @returns {import('vite').Plugin}
  */
 export function recordStore() {
@@ -59,8 +75,25 @@ export function recordStore() {
     configureServer(server) {
       const recordsDir = path.join(server.config.root, RECORDS_DIR_NAME)
       server.middlewares.use('/dev/records', async (req, res, next) => {
-        if (req.method !== 'POST') return next()
         try {
+          if (req.method === 'GET') {
+            // use('/dev/records') の中では、req.url は '/dev/records' より後ろの部分になる
+            const name = decodeURIComponent(req.url.split('?')[0].replace(/^\//, ''))
+            if (name === '') return send(res, 200, { files: await listRecordFiles(recordsDir) })
+            // 名前の形を決めておくことで、../ などで records/ の外を読まれないようにする
+            if (!FILE_PATTERN.test(name)) return send(res, 404, { error: '記録がありません' })
+            try {
+              const text = await readFile(path.join(recordsDir, name), 'utf8')
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'application/json; charset=utf-8')
+              return res.end(text)
+            } catch (error) {
+              if (error.code === 'ENOENT') return send(res, 404, { error: '記録がありません' })
+              throw error
+            }
+          }
+          if (req.method !== 'POST') return next()
+
           const text = await readBody(req)
           if (text == null) return send(res, 413, { error: '記録が大きすぎます' })
 

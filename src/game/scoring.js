@@ -18,8 +18,10 @@ import { matchWords } from './wordMatcher.js'
 const clamp01 = (v) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
 const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : 0)
 
+// speakingSec・volumeStability・faceRatio は、採点の検証ページ（/debug/scoring）でも途中の値を見るために export している
+
 /** 発話時間（秒）。発話区間の長さの合計 */
-function speakingSec(segments) {
+export function speakingSec(segments) {
   return (segments ?? []).reduce((sum, { start, end }) => sum + Math.max(0, end - start), 0) / 1000
 }
 
@@ -27,7 +29,7 @@ function speakingSec(segments) {
  * 発話中の音量の安定度（0〜1）。ばらつき（変動係数）が小さいほど高い。
  * 発話区間の中の音量だけを使う。2 つ未満しかなければ 0。
  */
-function volumeStability(audioSamples, segments) {
+export function volumeStability(audioSamples, segments) {
   const inSpeech = (audioSamples ?? [])
     .filter(({ t }) => (segments ?? []).some(({ start, end }) => t >= start && t <= end))
     .map(({ rms }) => rms)
@@ -39,7 +41,7 @@ function volumeStability(audioSamples, segments) {
 }
 
 /** 表情の 0〜1。顔が検出できた割合が少なすぎるときは 0 */
-function faceRatio(faceSamples) {
+export function faceRatio(faceSamples) {
   const samples = faceSamples ?? []
   const detected = samples.filter((s) => s.detected)
   const detectedRatio = samples.length ? detected.length / samples.length : 0
