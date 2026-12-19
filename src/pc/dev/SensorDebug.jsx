@@ -3,26 +3,44 @@
 // 本番の画面（screens/）とは関係ないので、見た目にはこだわらない。
 
 import { useEffect, useRef, useState } from 'react'
+import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
 import styles from './SensorDebug.module.css'
 
 /** メーターが振り切れる RMS。普通の声で 0.02〜0.2 くらい */
 const METER_MAX_RMS = 0.3
+/** RMS → メーター上の位置（%） */
+const toMeterPercent = (rms) => `${Math.min(rms / METER_MAX_RMS, 1) * 100}%`
 
 function MicPanel() {
   const meterRef = useRef(null)
+  const speakingStartRef = useRef(null) // 喋り始めた時刻（区間を閉じるまで覚えておく）
   const [status, setStatus] = useState('停止中')
   const [rms, setRms] = useState(0)
+  const [speaking, setSpeaking] = useState(false)
+  const [segments, setSegments] = useState([]) // 直近の発話区間 { start, end }
+
+  const handleSpeakingChange = (isSpeaking, t) => {
+    setSpeaking(isSpeaking)
+    if (isSpeaking) {
+      speakingStartRef.current = t
+    } else {
+      const segment = { start: speakingStartRef.current, end: t }
+      setSegments((prev) => [segment, ...prev].slice(0, 5))
+    }
+  }
 
   const handleStart = async () => {
     if (meterRef.current) return
     setStatus('起動中…')
+    setSegments([])
     try {
       const meter = await startAudioMeter({
         // 確認用ページなので、30 回/秒そのまま state に入れて表示する
         // （本番の usePressSession では ref に溜める）
         onSample: (sample) => setRms(sample.rms),
+        onSpeakingChange: handleSpeakingChange,
       })
       meterRef.current = meter
       setStatus(`動作中：${meter.deviceLabel}`)
@@ -48,11 +66,26 @@ function MicPanel() {
         <button onClick={handleStop}>停止</button>
       </div>
       <p>{status}</p>
-      <p>RMS：{rms.toFixed(3)}</p>
+      <p>
+        RMS：{rms.toFixed(3)}
+        <span className={speaking ? styles.speaking : styles.silent}>{speaking ? '● 発話中' : '○ 無音'}</span>
+      </p>
       <div className={styles.meter}>
-        <div className={styles.meterBar} style={{ width: `${Math.min(rms / METER_MAX_RMS, 1) * 100}%` }} />
+        <div className={styles.meterBar} style={{ width: toMeterPercent(rms) }} />
+        {/* しきい値の目印：赤＝喋り始め（START）、黄＝黙った（END） */}
+        <div className={styles.meterMark} style={{ left: toMeterPercent(SPEAKING_START_RMS), background: 'red' }} />
+        <div className={styles.meterMark} style={{ left: toMeterPercent(SPEAKING_END_RMS), background: 'yellow' }} />
       </div>
-      <p className={styles.todo}>発話区間はステップ 4 で実装</p>
+      <p className={styles.todo}>
+        赤線＝喋り始め（{SPEAKING_START_RMS}）、黄線＝黙った（{SPEAKING_END_RMS}）。値は src/config/audio.js
+      </p>
+      <ol>
+        {segments.map((s) => (
+          <li key={s.start}>
+            {new Date(s.start).toLocaleTimeString()} から {((s.end - s.start) / 1000).toFixed(1)} 秒
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

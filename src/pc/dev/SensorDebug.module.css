@@ -39,6 +39,7 @@
 }
 
 .meter {
+  position: relative;
   height: 16px;
   background: #222;
   border-radius: 4px;
@@ -48,4 +49,20 @@
 .meterBar {
   height: 100%;
   background: #3ecf6e;
+}
+
+.meterMark {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+}
+
+.speaking {
+  color: #3ecf6e;
+  font-weight: bold;
+}
+
+.silent {
+  color: var(--color-muted);
 }
