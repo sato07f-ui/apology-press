@@ -10,6 +10,12 @@ export const BOW_VALID_DEG = 30
 /** 開始したあと、これを下回ったら「お辞儀終了」（度） */
 export const BOW_END_DEG = 10
 
+/**
+ * お辞儀の長さを数えるとき、角度の届く間隔がこれより空いたら、この時間だけ数える（ミリ秒）。
+ * 通信が途切れたあいだに長さが水増しされないようにするため
+ */
+export const BOW_MAX_GAP_MS = 500
+
 /** スマホ側の角度の平滑化（指数移動平均）の係数。大きいほど反応が速く、揺れやすい */
 export const ANGLE_SMOOTHING = 0.3
 

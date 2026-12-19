@@ -29,3 +29,6 @@ export const RESULT_DISPLAY_SEC = 15
 
 /** 待機画面に出すランキングの人数 */
 export const RANKING_SIZE = 5
+
+/** localStorage に残すランキングの最大件数。これを超えた下位の記録は捨てる */
+export const RANKING_MAX_ENTRIES = 100

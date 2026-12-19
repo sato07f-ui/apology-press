@@ -23,11 +23,19 @@ export const WORDS_FULL_POINTS = 10
 /** 発話時間がこれだけあれば「声」の発話時間の部分が満点（秒） */
 export const VOICE_FULL_SPEAKING_SEC = 2
 
+/**
+ * 発話中の音量のばらつき（変動係数 ＝ 標準偏差 ÷ 平均）がこれ以上なら「音量の安定」が 0 点。
+ * 安定度 ＝ clamp(1 − 変動係数 ÷ VOICE_CV_ZERO, 0, 1)
+ */
+export const VOICE_CV_ZERO = 1.0
+
 /** 表情の計算式：clamp(BASE − 笑み × SMILE_PENALTY ＋ 困り眉 × BROW_BONUS, 0, 1) */
 export const FACE = {
   BASE: 0.6,
   SMILE_PENALTY: 1.5,
   BROW_BONUS: 1.0,
+  /** 顔が検出できた割合がこれ未満なら、カメラの前にいないとみなして表情は 0 点 */
+  MIN_DETECTED_RATIO: 0.3,
 }
 
 /** 称号。min 以上の許し度で、上から順に判定する */

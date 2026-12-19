@@ -9,7 +9,6 @@ import { SCANDALS } from '../config/scandals.js'
  * @returns {string}
  */
 export function pickScandal(previous) {
-  // TODO(D): previous と同じものを避ける
-  void previous
-  return SCANDALS[Math.floor(Math.random() * SCANDALS.length)]
+  const candidates = SCANDALS.length > 1 ? SCANDALS.filter((s) => s !== previous) : SCANDALS
+  return candidates[Math.floor(Math.random() * candidates.length)]
 }
