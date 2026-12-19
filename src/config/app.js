@@ -1,0 +1,9 @@
+export const APP = {
+  NAME_MAX_LENGTH: 10,
+  ANONYMOUS_NAME: "匿名",
+  COUNTDOWN_SEC: 3,
+  PRESS_MAX_SEC: 30,
+  RESULT_SEC: 15,
+  TOP_N: 5,
+  RANKING_MAX: 100,
+};

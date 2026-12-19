@@ -1,0 +1,17 @@
+export const WORDS = [
+  { word: "申し訳ございません", points: 5 },
+  { word: "申し訳ありません", points: 5 },
+  { word: "お詫び申し上げます", points: 4 },
+  { word: "深く反省", points: 4 },
+  { word: "謝罪", points: 2 },
+  { word: "反省", points: 2 },
+  { word: "二度と", points: 2 },
+  { word: "すみません", points: 1 },
+  { word: "すいません", points: 1 },
+  { word: "ごめんなさい", points: 1 },
+  { word: "でも", points: -3 },
+  { word: "だって", points: -3 },
+  { word: "秘書が", points: -3 },
+  { word: "記憶にございません", points: -5 },
+  { word: "遺憾", points: -5 },
+];
