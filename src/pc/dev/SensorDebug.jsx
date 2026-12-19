@@ -7,11 +7,46 @@ import { useEffect, useRef, useState } from 'react'
 import { SPEAKING_END_RMS, SPEAKING_START_RMS } from '../../config/audio.js'
 import { createVisionTask, MODEL_PATHS } from '../../shared/mediapipe.js'
 import { usePressSession } from '../hooks/usePressSession.js'
+import { useSideConnection } from '../hooks/useSideConnection.js'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
 import { startFaceTracker } from '../sensors/faceTracker.js'
 import { isSpeechSupported, startSpeech } from '../sensors/speech.js'
 import styles from './SensorDebug.module.css'
+
+/**
+ * スマホとの接続と、届いた角度の確認。ページを開いている間ずっとつないでいる。
+ * 中継サーバー（server/wsRelay.js）が動いていないと、ずっと「未接続」のまま。
+ */
+function SidePanel() {
+  const countsRef = useRef({ total: 0, rejected: 0 }) // 1 秒間に届いた数と、捨てた数
+  const [rate, setRate] = useState({ total: 0, rejected: 0 })
+
+  const { connected, latestAngle } = useSideConnection((sample) => {
+    countsRef.current.total += 1
+    if (sample.angle === null) countsRef.current.rejected += 1
+  })
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRate(countsRef.current)
+      countsRef.current = { total: 0, rejected: 0 }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  return (
+    <section className={styles.panel}>
+      <h2>スマホの角度</h2>
+      <p className={connected ? styles.speaking : styles.silent}>{connected ? '● スマホ接続中' : '○ スマホ未接続'}</p>
+      <p>現在の角度：{latestAngle === null ? '—（検出できない、または信頼度が低い）' : `${latestAngle.toFixed(1)}°`}</p>
+      <p>
+        受信：{rate.total} 回/秒（うち使わなかった角度：{rate.rejected} 回）
+      </p>
+      <p className={styles.todo}>信頼度のしきい値は src/config/bow.js の MIN_POSE_CONFIDENCE</p>
+    </section>
+  )
+}
 
 /** 記録を表示用に要約する。配列は件数と最初の 1 件だけにする（全部出すと長すぎるため） */
 const summarizeSession = (session) =>
@@ -42,6 +77,10 @@ function SessionPanel() {
         <button onClick={handleStop}>記録終了</button>
       </div>
       <p>{session.recording ? '● 記録中（喋ってみてください）' : '○ 停止中'}</p>
+      <p>
+        スマホ：{session.sideConnected ? '接続中' : '未接続'}　角度：
+        {session.latestAngle === null ? '—' : `${session.latestAngle.toFixed(1)}°`}
+      </p>
       {session.sensorError && <p>エラー：{session.sensorError}</p>}
       {session.recording && (
         <p>
@@ -51,7 +90,7 @@ function SessionPanel() {
       {/* usePressSession がこの video 要素にカメラを映す。start の時点で画面にある必要があるので常に置いておく */}
       <video ref={videoRef} className={styles.videoSmall} />
       {lastRecord && <pre className={styles.pre}>{JSON.stringify(summarizeSession(lastRecord), null, 2)}</pre>}
-      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識・表情。角度はステップ 12</p>
+      <p className={styles.todo}>つないでいるもの：音量・発話区間・音声認識・表情・スマホの角度（記録中に届いた分が bowSamples に入る）</p>
     </section>
   )
 }
@@ -362,10 +401,7 @@ export default function SensorDebug() {
 
       <SessionPanel />
 
-      <section className={styles.panel}>
-        <h2>スマホの角度</h2>
-        <p className={styles.todo}>ステップ 12 で実装</p>
-      </section>
+      <SidePanel />
     </main>
   )
 }
