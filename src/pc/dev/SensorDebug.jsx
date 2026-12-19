@@ -13,16 +13,20 @@ function SpeechPanel() {
   const speechRef = useRef(null)
   const [status, setStatus] = useState(isSpeechSupported ? '停止中' : 'このブラウザは非対応です')
   const [finals, setFinals] = useState([]) // 確定した文 { t, text }
+  const [interim, setInterim] = useState('') // 途中経過
+  const [restartCount, setRestartCount] = useState(0)
 
   const handleStart = () => {
     if (speechRef.current) return
     setFinals([])
+    setRestartCount(0)
     setStatus('認識中…（喋ってみてください）')
     speechRef.current = startSpeech({
+      onInterim: setInterim,
       onFinal: (text, t) => setFinals((prev) => [...prev, { t, text }]),
       onError: (message) => setStatus(`エラー：${message}`),
+      onRestart: () => setRestartCount((n) => n + 1),
       onEnd: () => {
-        // ステップ 5 では自動で再開しないので、止まったことが分かるように表示する
         speechRef.current = null
         setStatus((prev) => (prev.startsWith('エラー') ? prev : '停止しました'))
       },
@@ -42,7 +46,12 @@ function SpeechPanel() {
         </button>
         <button onClick={handleStop}>停止</button>
       </div>
-      <p>{status}</p>
+      <p>
+        {status}（自動再開：{restartCount} 回）
+      </p>
+      <p>
+        途中経過：<span className={styles.interim}>{interim || '—'}</span>
+      </p>
       <ol>
         {finals.map((f) => (
           <li key={f.t}>
@@ -50,7 +59,6 @@ function SpeechPanel() {
           </li>
         ))}
       </ol>
-      <p className={styles.todo}>途中経過と自動再開はステップ 6 で実装</p>
     </section>
   )
 }

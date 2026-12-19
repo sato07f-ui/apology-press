@@ -66,3 +66,8 @@
 .silent {
   color: var(--color-muted);
 }
+
+.interim {
+  color: var(--color-muted);
+  font-style: italic;
+}
