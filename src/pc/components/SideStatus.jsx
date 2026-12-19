@@ -1,12 +1,46 @@
-/* oxlint-disable no-unused-vars -- 雛形のため引数が未使用。実装したらこの行を消す */
-// スマホの接続状態と QR コード。担当：C
+// スマホの接続状態と QR コード。担当：C（#23 で sato07f-ui が実装）
 // 仕様：docs/要件定義書.md §3.2（IDLE）、§6.1
+import { QRCodeSVG } from 'qrcode.react'
+import styles from './SideStatus.module.css'
+
+// PC 自身しか指さないホスト名。PC をこれで開くと、QR コードもスマホから開けない URL になる
+const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]']
+
+/** url がスマホから開けない（PC 自身を指す）ものか */
+function isLocalUrl(url) {
+  try {
+    return LOCAL_HOSTNAMES.includes(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
 
 /**
- * QR コードは qrcode.react の QRCodeSVG を使う。
+ * スマホ用の QR コードと、スマホの接続状態を表示する。
+ * トンネルの URL は起動のたびに変わるので、スマホは毎回この QR コードから /side を開く。
  * @param {{ connected: boolean, url: string }} props
  */
 export default function SideStatus({ connected, url }) {
-  // TODO(C): 実装する
-  return null
+  const local = isLocalUrl(url)
+
+  return (
+    <div className={styles.root}>
+      <p className={connected ? styles.connected : styles.disconnected}>
+        {connected ? '● 接続済み（計測OK）' : '▲ 未接続（お辞儀スコアが 0 点になります）'}
+      </p>
+
+      {/* 接続済みのときも QR は出しておく（スマホがつながり直すときにすぐ読めるように） */}
+      <div className={styles.qr}>
+        <QRCodeSVG value={url} size={180} marginSize={2} />
+      </div>
+
+      <p className={styles.url}>{url}</p>
+
+      {local && (
+        <p className={styles.warning}>
+          この URL はスマホから開けません。PC もトンネルの URL（https://…trycloudflare.com）で開いてください。
+        </p>
+      )}
+    </div>
+  )
 }

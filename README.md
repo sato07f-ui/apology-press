@@ -62,7 +62,7 @@ npm run tunnel
 | 端末 | 開く URL | 内容 |
 |---|---|---|
 | PC | `https://xxxx.trycloudflare.com/pc` | 会見画面。展示中は開きっぱなしにする |
-| スマホ | PC の待機画面に出る QR コードを読む（`/side` が開く）(未実装) | 横カメラ。体験者の真横に、**縦向き**で置く |
+| スマホ | PC の待機画面に出る QR コードを読む（`/side` が開く） | 横カメラ。体験者の真横に、**縦向き**で置く |
 
 > **スマホは縦向きで置いてください。** 横向きにすると、自動回転がオフのときに映像の中で人が横倒しに映り、直立が 90° と計測されてしまいます（自動回転をオンにすれば横向きでも動きます）。`/side` の画面で、人がまっすぐ立って映っていれば OK です。
 
@@ -148,7 +148,7 @@ stateDiagram-v2
   PRESS --> RESULT: 顔を上げて 1.5 秒 / 30 秒経過
   RESULT --> IDLE: 15 秒 / キー操作
 
-  IDLE: 待機（ランキング・QR コード）(QR コードは未実装)
+  IDLE: 待機（ランキング・QR コード）
   ENTRY: 名前入力
   COUNTDOWN: 不祥事の発表とカウントダウン
   PRESS: 会見中（計測）
@@ -186,7 +186,7 @@ apology-press/
 | 表情認識・骨格推定 | MediaPipe Tasks Vision（Face Landmarker / Pose Landmarker） |
 | 音声 | Web Audio API、Web Speech API |
 | 通信 | WebSocket（`ws`）、Cloudflare Quick Tunnel |
-| QR コード | qrcode.react (未実装) |
+| QR コード | qrcode.react |
 | Lint | Oxlint |
 
 ## ドキュメント
