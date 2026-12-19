@@ -37,3 +37,15 @@
   background: #000;
   aspect-ratio: 16 / 9;
 }
+
+.meter {
+  height: 16px;
+  background: #222;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.meterBar {
+  height: 100%;
+  background: #3ecf6e;
+}
