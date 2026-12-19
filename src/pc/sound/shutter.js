@@ -1,13 +1,57 @@
 // シャッター音の再生。担当：C
 // 仕様：docs/要件定義書.md §7.2
-// 効果音は public/sounds/ に置き、docs/CREDITS.md に記録する。
+// ※ public/sounds/ に効果音を追加したら docs/CREDITS.md に記録する
 
-/** 効果音を読み込む（最初のユーザー操作のあとに呼ぶ。ブラウザの自動再生制限のため） */
-export async function loadShutterSounds() {
-  // TODO(C): 実装する
-}
+const SOUND_FILES = [
+  '/sounds/shutter-1.mp3',
+  '/sounds/shutter-2.mp3',
+]
 
-/** シャッター音を 1 回鳴らす（前の音が鳴り終わっていなくても重ねて鳴らす） */
-export function playShutter() {
-  // TODO(C): 実装する
+/** @type {HTMLAudioElement[][]} */
+const pools = SOUND_FILES.map((src) =>
+  Array.from({ length: 3 }, () => {
+    const audio = new Audio(src)
+    audio.preload = 'auto'
+    return audio
+  })
+)
+
+let mutedByMissingFiles = false
+
+/**
+ * 短いシャッター音を複数重ねて鳴らす
+ * @param {number} intensity 0〜1
+ */
+export function playShutterBurst(intensity = 0.5) {
+  if (mutedByMissingFiles || typeof Audio === 'undefined') return
+
+  const level = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0.5))
+  const layers = level >= 0.75 ? 3 : level >= 0.35 ? 2 : 1
+
+  for (let i = 0; i < layers; i += 1) {
+    const poolIndex = Math.floor(Math.random() * pools.length)
+    const pool = pools[poolIndex]
+    const audio = pool.find((el) => el.paused || el.ended) ?? pool[0]
+
+    try {
+      audio.currentTime = 0
+      audio.volume = Math.min(1, 0.25 + level * 0.55)
+      audio.playbackRate = 0.94 + Math.random() * 0.12
+      const delay = i === 0 ? 0 : 25 + Math.floor(Math.random() * 55)
+
+      setTimeout(() => {
+        const promise = audio.play()
+        if (promise && typeof promise.catch === 'function') {
+          promise.catch((err) => {
+            // 音声ファイル未配置（404等）や自動再生ブロック時は静かにフォールバック
+            if (err?.name === 'NotSupportedError') {
+              mutedByMissingFiles = true
+            }
+          })
+        }
+      }, delay)
+    } catch {
+      // 再生失敗時は演出全体を止めない
+    }
+  }
 }
