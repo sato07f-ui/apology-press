@@ -10,6 +10,7 @@ import { loadRanking, resetRanking, saveResult } from '../game/ranking.js'
 import { pickScandal } from '../game/scandal.js'
 import { scoreSession } from '../game/scoring.js'
 import { sampleResult } from '../mocks/sampleResult.js'
+import { saveRecord } from './dev/saveRecord.js'
 import { usePressSession } from './hooks/usePressSession.js'
 import CountdownScreen from './screens/CountdownScreen.jsx'
 import EntryScreen from './screens/EntryScreen.jsx'
@@ -117,6 +118,8 @@ export default function PcApp() {
         endedAt: Date.now(),
         endReason,
       }
+      // 開発中だけ：採点基準を比べるため、記録を records/ に保存する（センサーの記録がある会見だけ）
+      if (import.meta.env.DEV && record.bowSamples) saveRecord(record)
       const result = scoreSession(record)
       const rank = saveResult({ name: record.name, total: result.total, title: result.title })
       setOutcome({ result, rank })

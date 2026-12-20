@@ -25,3 +25,6 @@ dist-ssr
 
 # MediaPipe の wasm（npm install 時に自動でコピーされる）
 public/mediapipe-wasm
+
+# 採点の検証用に保存した会見の記録（名前や発言が入るので共有しない）
+records/
