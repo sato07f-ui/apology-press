@@ -194,6 +194,18 @@ function RecordDetail({ row }) {
             ? analysis.words.matched.map((m) => `${m.word}（${m.points}点×${m.count}）`).join('、')
             : '（なし）'}
         </dd>
+        <dt>P2 くだけた言葉</dt>
+        <dd>
+          {analysis.patterns.p2.hits.length
+            ? analysis.patterns.p2.hits.map((h) => `${h.word}×${h.count}`).join('、')
+            : '（なし）'}
+          {`／ です・ます調の文 ${analysis.patterns.p2.sentences} 文中の割合 ${analysis.patterns.p2.politeRatio?.toFixed(2) ?? '—'}`}
+        </dd>
+        <dt>P3 重なった並び</dt>
+        <dd>
+          {analysis.patterns.p3.matched.join('・') || '（なし）'}
+          {analysis.patterns.p3.missed.length ? `／ 出てこなかった：${analysis.patterns.p3.missed.join('・')}` : ''}
+        </dd>
         <dt>データの件数</dt>
         <dd>
           {Object.entries(counts)
