@@ -9,7 +9,7 @@ const FALLBACK_RESULT = {
     bowDepth: 25,
     bowDuration: 18,
     words: 16,
-    voice: 14,
+    composure: 14,
     face: 14,
   },
   bow: { maxAngle: 52.1, validDurationMs: 2400 },
@@ -71,12 +71,12 @@ export default function ResultScreen({
 
         <hr style={{ borderColor: '#333', margin: '20px 0' }} />
 
-        {/* 内訳（仮の重み：深さ30 / 長さ20 / ワード20 / 声15 / 表情15） */}
+        {/* 内訳（仮の重み：深さ30 / 長さ20 / ワード20 / 落ち着き15 / 表情15） */}
         <div style={{ textAlign: 'left', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 24px', fontSize: 18 }}>
           <div>お辞儀の深さ：{bd.bowDepth ?? 0} / 30</div>
           <div>お辞儀の長さ：{bd.bowDuration ?? 0} / 20</div>
           <div>謝罪ワード：{bd.words ?? 0} / 20</div>
-          <div>声の落ち着き：{bd.voice ?? 0} / 15</div>
+          <div>落ち着き：{bd.composure ?? 0} / 15</div>
           <div>表情の誠実さ：{bd.face ?? 0} / 15</div>
         </div>
 

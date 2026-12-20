@@ -4,13 +4,16 @@
 
 import { WEIGHTS } from '../../config/scoring.js'
 import { measureCasualness } from '../../game/casualness.js'
-import { measureComposure } from '../../game/composure.js'
-import { faceRatio, scoreSession, speakingSec, volumeStability } from '../../game/scoring.js'
+import { faceRatio, scoreSession } from '../../game/scoring.js'
 import { measureThemeMatch } from '../../game/themeMatch.js'
 import { matchWords } from '../../game/wordMatcher.js'
 import { createSpeakingDetector } from '../sensors/audioMeter.js'
 
 const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null)
+
+/** 発話時間（秒）。発話区間の長さの合計。採点には使っていないが、#32 の終了判定や #38 の確認のために見る */
+const speakingSec = (segments) =>
+  (segments ?? []).reduce((sum, { start, end }) => sum + Math.max(0, end - start), 0) / 1000
 
 /** 記録の開始から、その配列の最初のデータが届くまでの秒数。1 件もなければ null */
 const delaySec = (samples, startedAt) => (samples?.length ? (samples[0].t - startedAt) / 1000 : null)
@@ -39,28 +42,18 @@ export function analyzeRecord(record) {
   const words = matchWords(record.transcript ?? '')
   const faceSamples = record.faceSamples ?? []
   const detected = faceSamples.filter((s) => s.detected)
-  // パターン1：落ち着き（頭・視線の動き）。今の「声」15 点と置き換えたときの点と合計も出す
-  const composure = measureComposure(faceSamples, record.bowSamples)
-  const composurePoints = Math.round(composure.ratio * WEIGHTS.voice)
+  // パターン1（落ち着き）は #43 で採用し、scoreSession の中で計算している（result.composure）。
   // パターン2：言葉遣い（くだけた口調）、パターン3：不祥事のテーマに沿っているか。どちらも文字起こしだけで計算する。
-  // 比べやすいよう、P1 と同じく「声」15 点と置き換えたときの点と合計を出す
+  // 採用はしていない。謝罪ワードの見直し（#33）の参考に、落ち着きと同じ 15 点満点にしたときの点を出す
   const casual = measureCasualness(record.transcript)
-  const casualPoints = Math.round(casual.ratio * WEIGHTS.voice)
   const theme = measureThemeMatch(record.transcript, record.scandal)
-  const themePoints = Math.round(theme.ratio * WEIGHTS.voice)
-  const withoutVoice = result.total - result.breakdown.voice
 
   return {
     result,
     words,
     patterns: {
-      p1: {
-        ...composure,
-        points: composurePoints,
-        total: Math.min(100, withoutVoice + composurePoints),
-      },
-      p2: { ...casual, points: casualPoints, total: Math.min(100, withoutVoice + casualPoints) },
-      p3: { ...theme, points: themePoints, total: Math.min(100, withoutVoice + themePoints) },
+      p2: { ...casual, points: Math.round(casual.ratio * WEIGHTS.composure) },
+      p3: { ...theme, points: Math.round(theme.ratio * WEIGHTS.composure) },
     },
     metrics: {
       // --- 記録そのもの ---
@@ -76,7 +69,6 @@ export function analyzeRecord(record) {
       wordPoints: words.total,
       speakingSec: speakingSec(record.speakingSegments),
       speakingSecRedetected: speakingSec(redetectSpeaking(record.audioSamples)),
-      volumeStability: volumeStability(record.audioSamples, record.speakingSegments),
       faceDetectedRatio: faceSamples.length ? detected.length / faceSamples.length : 0,
       smileAvg: average(detected.map((s) => s.smile ?? 0)),
       browAvg: average(detected.map((s) => s.browInnerUp ?? 0)),
@@ -101,7 +93,7 @@ export const COLUMNS = [
   { group: '点', label: `深さ/${WEIGHTS.bowDepth}`, get: (a) => a.result.breakdown.bowDepth, digits: 0 },
   { group: '点', label: `長さ/${WEIGHTS.bowDuration}`, get: (a) => a.result.breakdown.bowDuration, digits: 0 },
   { group: '点', label: `ワード/${WEIGHTS.words}`, get: (a) => a.result.breakdown.words, digits: 0 },
-  { group: '点', label: `声/${WEIGHTS.voice}`, get: (a) => a.result.breakdown.voice, digits: 0 },
+  { group: '点', label: `落ち着き/${WEIGHTS.composure}`, get: (a) => a.result.breakdown.composure, digits: 0 },
   { group: '点', label: `表情/${WEIGHTS.face}`, get: (a) => a.result.breakdown.face, digits: 0 },
 
   { group: 'もとの値', label: '最大角度', get: (a) => a.metrics.maxAngle, digits: 1 },
@@ -109,28 +101,23 @@ export const COLUMNS = [
   { group: 'もとの値', label: 'ワード点', get: (a) => a.metrics.wordPoints, digits: 0 },
   { group: 'もとの値', label: '発話(秒)', get: (a) => a.metrics.speakingSec, digits: 1 },
   { group: 'もとの値', label: '発話・今の判定(秒)', get: (a) => a.metrics.speakingSecRedetected, digits: 1 },
-  { group: 'もとの値', label: '音量安定', get: (a) => a.metrics.volumeStability, digits: 2 },
   { group: 'もとの値', label: '顔検出率', get: (a) => a.metrics.faceDetectedRatio, digits: 2 },
   { group: 'もとの値', label: '笑み', get: (a) => a.metrics.smileAvg, digits: 2 },
   { group: 'もとの値', label: '困り眉', get: (a) => a.metrics.browAvg, digits: 2 },
 
-  // パターン1：落ち着き（頭・視線の動き）を「声」の代わりに入れたら
-  { group: 'P1 頭・視線', label: '測れた(秒)', get: (a) => a.patterns.p1.measuredSec, digits: 1 },
-  { group: 'P1 頭・視線', label: '頭(°/秒)', get: (a) => a.patterns.p1.headSpeed, digits: 1 },
-  { group: 'P1 頭・視線', label: '視線(/秒)', get: (a) => a.patterns.p1.gazeSpeed, digits: 2 },
-  { group: 'P1 頭・視線', label: `点/${WEIGHTS.voice}`, get: (a) => a.patterns.p1.points, digits: 0 },
-  { group: 'P1 頭・視線', label: '合計(声→P1)', get: (a) => a.patterns.p1.total, digits: 0, strong: true },
+  // 落ち着き（#43 で採用したパターン1）のもとになった値
+  { group: '落ち着き', label: '測れた(秒)', get: (a) => a.result.composure.measuredSec, digits: 1 },
+  { group: '落ち着き', label: '頭(°/秒)', get: (a) => a.result.composure.headSpeed, digits: 1 },
+  { group: '落ち着き', label: '視線(/秒)', get: (a) => a.result.composure.gazeSpeed, digits: 2 },
 
-  // パターン2：言葉遣い（くだけた口調）を「声」の代わりに入れたら
+  // パターン2：言葉遣い（くだけた口調）。採用はしていない（#33 の参考）
   { group: 'P2 言葉遣い', label: 'くだけた(回)', get: (a) => a.patterns.p2.casualCount, digits: 0 },
   { group: 'P2 言葉遣い', label: 'です・ます', get: (a) => a.patterns.p2.politeRatio, digits: 2 },
-  { group: 'P2 言葉遣い', label: `点/${WEIGHTS.voice}`, get: (a) => a.patterns.p2.points, digits: 0 },
-  { group: 'P2 言葉遣い', label: '合計(声→P2)', get: (a) => a.patterns.p2.total, digits: 0, strong: true },
+  { group: 'P2 言葉遣い', label: `点/${WEIGHTS.composure}`, get: (a) => a.patterns.p2.points, digits: 0 },
 
-  // パターン3：不祥事のテーマに沿っているか（B 案）を「声」の代わりに入れたら
+  // パターン3：不祥事のテーマに沿っているか（B 案）。採用はしていない（#33 の参考）
   { group: 'P3 テーマ', label: '重なり', get: (a) => a.patterns.p3.coverage, digits: 2 },
-  { group: 'P3 テーマ', label: `点/${WEIGHTS.voice}`, get: (a) => a.patterns.p3.points, digits: 0 },
-  { group: 'P3 テーマ', label: '合計(声→P3)', get: (a) => a.patterns.p3.total, digits: 0, strong: true },
+  { group: 'P3 テーマ', label: `点/${WEIGHTS.composure}`, get: (a) => a.patterns.p3.points, digits: 0 },
 ]
 
 /** 列の値を表示用の文字にする */
