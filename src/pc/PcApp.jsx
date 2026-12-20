@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PRESS_TIME_LIMIT_SEC, RANKING_SIZE } from '../config/app.js'
 import { createBowDetector } from '../game/bowDetector.js'
+import { shouldEndPress } from '../game/pressEnd.js'
 import { loadRanking, resetRanking, saveResult } from '../game/ranking.js'
 import { pickScandal } from '../game/scandal.js'
 import { scoreSession } from '../game/scoring.js'
@@ -124,12 +125,17 @@ export default function PcApp() {
     [],
   )
 
-  // 会見中：お辞儀の終了（§4.3 の 1）か時間切れ（§4.3 の 2）で終わる
+  // 会見中：お辞儀をして話し終えた（§4.3 の 1）か時間切れ（§4.3 の 2）で終わる
   useEffect(() => {
     if (phase !== PHASE.PRESS) return
     const id = setInterval(() => {
       const now = Date.now()
-      if (detectorRef.current?.isFinished(now)) finish('bow')
+      const ended = shouldEndPress({
+        now,
+        uprightSince: detectorRef.current?.uprightSince() ?? null,
+        ...sessionRef.current.getSpeechState(),
+      })
+      if (ended) finish('bow')
       else if (now - startedAtRef.current >= PRESS_TIME_LIMIT_SEC * 1000) finish('timeout')
     }, PRESS_TICK_MS)
     return () => clearInterval(id)
