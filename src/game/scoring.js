@@ -7,39 +7,20 @@ import {
   BOW_DURATION_FULL_SEC,
   FACE,
   TITLES,
-  VOICE_CV_ZERO,
-  VOICE_FULL_SPEAKING_SEC,
   WEIGHTS,
   WORDS_FULL_POINTS,
 } from '../config/scoring.js'
 import { detectBow } from './bowDetector.js'
+import { measureComposure } from './composure.js'
 import { matchWords } from './wordMatcher.js'
 
 const clamp01 = (v) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
 const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : 0)
 
-/** 発話時間（秒）。発話区間の長さの合計 */
-function speakingSec(segments) {
-  return (segments ?? []).reduce((sum, { start, end }) => sum + Math.max(0, end - start), 0) / 1000
-}
-
-/**
- * 発話中の音量の安定度（0〜1）。ばらつき（変動係数）が小さいほど高い。
- * 発話区間の中の音量だけを使う。2 つ未満しかなければ 0。
- */
-function volumeStability(audioSamples, segments) {
-  const inSpeech = (audioSamples ?? [])
-    .filter(({ t }) => (segments ?? []).some(({ start, end }) => t >= start && t <= end))
-    .map(({ rms }) => rms)
-  if (inSpeech.length < 2) return 0
-  const mean = average(inSpeech)
-  if (mean <= 0) return 0
-  const sd = Math.sqrt(average(inSpeech.map((v) => (v - mean) ** 2)))
-  return clamp01(1 - sd / mean / VOICE_CV_ZERO)
-}
+// faceRatio は、採点の検証ページ（/debug/scoring）でも途中の値を見るために export している
 
 /** 表情の 0〜1。顔が検出できた割合が少なすぎるときは 0 */
-function faceRatio(faceSamples) {
+export function faceRatio(faceSamples) {
   const samples = faceSamples ?? []
   const detected = samples.filter((s) => s.detected)
   const detectedRatio = samples.length ? detected.length / samples.length : 0
@@ -60,9 +41,8 @@ export function scoreSession(session) {
   const bow = detectBow(session.bowSamples)
   const words = matchWords(session.transcript)
 
-  const voice =
-    clamp01(speakingSec(session.speakingSegments) / VOICE_FULL_SPEAKING_SEC) * 0.5 +
-    volumeStability(session.audioSamples, session.speakingSegments) * 0.5
+  // 落ち着き：お辞儀中を除いた時間の、頭と視線の動きの少なさ（0〜1）。顔が 2 秒以上測れなければ 0
+  const composure = measureComposure(session.faceSamples, session.bowSamples)
 
   const breakdown = {
     bowDepth: Math.round(clamp01(bow.maxAngle / BOW_DEPTH_FULL_DEG) * WEIGHTS.bowDepth),
@@ -70,7 +50,7 @@ export function scoreSession(session) {
       clamp01(bow.validDurationMs / 1000 / BOW_DURATION_FULL_SEC) * WEIGHTS.bowDuration,
     ),
     words: Math.round(clamp01(words.total / WORDS_FULL_POINTS) * WEIGHTS.words),
-    voice: Math.round(voice * WEIGHTS.voice),
+    composure: Math.round(composure.ratio * WEIGHTS.composure),
     face: Math.round(faceRatio(session.faceSamples) * WEIGHTS.face),
   }
 
@@ -84,5 +64,5 @@ export function scoreSession(session) {
   const warnings = []
   if (!(session.bowSamples ?? []).some((s) => s.angle != null)) warnings.push('bow')
 
-  return { total, title, breakdown, bow, matchedWords: words.matched, warnings }
+  return { total, title, breakdown, bow, composure, matchedWords: words.matched, warnings }
 }

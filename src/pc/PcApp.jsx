@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PRESS_TIME_LIMIT_SEC, RANKING_SIZE } from '../config/app.js'
 import { createBowDetector } from '../game/bowDetector.js'
+import { shouldEndPress } from '../game/pressEnd.js'
 import { loadRanking, resetRanking, saveResult } from '../game/ranking.js'
 import { pickScandal } from '../game/scandal.js'
 import { scoreSession } from '../game/scoring.js'
 import { sampleResult } from '../mocks/sampleResult.js'
+import { saveRecord } from './dev/saveRecord.js'
 import { usePressSession } from './hooks/usePressSession.js'
 import CountdownScreen from './screens/CountdownScreen.jsx'
 import EntryScreen from './screens/EntryScreen.jsx'
@@ -59,6 +61,7 @@ export default function PcApp() {
   // TODO(B): usePressSession が options.onAngle を呼び、sideConnected を返すようにする
   const session = usePressSession({ videoRef, onAngle })
   const sideConnected = session.sideConnected ?? false
+  const sideReceiving = session.sideReceiving ?? false
   // usePressSession は描画のたびに新しいオブジェクトを返しうるので、ref 経由で呼ぶ
   // （コールバックが変わると、カウントダウンや会見中のタイマーがやり直しになるため）
   const sessionRef = useRef(session)
@@ -115,6 +118,8 @@ export default function PcApp() {
         endedAt: Date.now(),
         endReason,
       }
+      // 開発中だけ：採点基準を比べるため、記録を records/ に保存する（センサーの記録がある会見だけ）
+      if (import.meta.env.DEV && record.bowSamples) saveRecord(record)
       const result = scoreSession(record)
       const rank = saveResult({ name: record.name, total: result.total, title: result.title })
       setOutcome({ result, rank })
@@ -123,12 +128,17 @@ export default function PcApp() {
     [],
   )
 
-  // 会見中：お辞儀の終了（§4.3 の 1）か時間切れ（§4.3 の 2）で終わる
+  // 会見中：お辞儀をして話し終えた（§4.3 の 1）か時間切れ（§4.3 の 2）で終わる
   useEffect(() => {
     if (phase !== PHASE.PRESS) return
     const id = setInterval(() => {
       const now = Date.now()
-      if (detectorRef.current?.isFinished(now)) finish('bow')
+      const ended = shouldEndPress({
+        now,
+        uprightSince: detectorRef.current?.uprightSince() ?? null,
+        ...sessionRef.current.getSpeechState(),
+      })
+      if (ended) finish('bow')
       else if (now - startedAtRef.current >= PRESS_TIME_LIMIT_SEC * 1000) finish('timeout')
     }, PRESS_TICK_MS)
     return () => clearInterval(id)
@@ -168,6 +178,7 @@ export default function PcApp() {
           interimText={session.interimText}
           latestAngle={session.latestAngle}
           sideConnected={sideConnected}
+          sideReceiving={sideReceiving}
         />
       )
     case PHASE.RESULT:
@@ -178,6 +189,7 @@ export default function PcApp() {
         <IdleScreen
           ranking={ranking}
           sideConnected={sideConnected}
+          sideReceiving={sideReceiving}
           sideUrl={`${location.origin}/side`}
           onStart={startEntry}
         />
