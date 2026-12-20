@@ -45,6 +45,7 @@ export function createEmptySession({ name, scandal }, startedAt) {
  *   interimText: string,                                   // 字幕の途中経過
  *   sensorError: string | null,                            // センサーが起動できなかったときのメッセージ
  *   sideConnected: boolean,                                // スマホがつながっているか（記録中でなくても）
+ *   sideReceiving: boolean,                                // スマホから角度が届き続けているか（画面が消えると false）
  *   latestAngle: number | null,                            // 現在のお辞儀角度（表示・演出用、10 回/秒に間引き）
  * }}
  */
@@ -65,7 +66,7 @@ export function usePressSession(options) {
     sessionRef.current?.bowSamples.push(sample)
     onAngleRef.current?.(sample)
   }, [])
-  const { connected: sideConnected, latestAngle } = useSideConnection(handleAngle)
+  const { connected: sideConnected, receiving: sideReceiving, latestAngle } = useSideConnection(handleAngle)
   // 動いているセンサーを止める関数の一覧
   const stoppersRef = useRef([])
   // 画面の表示に使うものだけ state にする
@@ -191,6 +192,7 @@ export function usePressSession(options) {
     interimText,
     sensorError,
     sideConnected,
+    sideReceiving,
     latestAngle,
   }
 }
