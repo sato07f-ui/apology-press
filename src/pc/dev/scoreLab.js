@@ -6,11 +6,27 @@ import { WEIGHTS } from '../../config/scoring.js'
 import { measureComposure } from '../../game/composure.js'
 import { faceRatio, scoreSession, speakingSec, volumeStability } from '../../game/scoring.js'
 import { matchWords } from '../../game/wordMatcher.js'
+import { createSpeakingDetector } from '../sensors/audioMeter.js'
 
 const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null)
 
 /** 記録の開始から、その配列の最初のデータが届くまでの秒数。1 件もなければ null */
 const delaySec = (samples, startedAt) => (samples?.length ? (samples[0].t - startedAt) / 1000 : null)
+
+/**
+ * 保存した音量（audioSamples）を、今の発話判定（config/audio.js の設定）でつけ直し、発話区間を返す。
+ * 記録の speakingSegments は記録したときの判定なので、判定や設定を変えたときの効果をこれで確かめる（#38）
+ */
+function redetectSpeaking(audioSamples) {
+  const segments = []
+  const detector = createSpeakingDetector((speaking, t) => {
+    if (speaking) segments.push({ start: t, end: null })
+    else segments.at(-1).end = t
+  })
+  for (const { t, rms } of audioSamples ?? []) detector.update(t, rms)
+  detector.flush()
+  return segments
+}
 
 /**
  * 1 回分の記録を採点し直し、項目の点と、点のもとになった値をまとめて返す。
@@ -48,6 +64,7 @@ export function analyzeRecord(record) {
       validBowSec: result.bow.validDurationMs / 1000,
       wordPoints: words.total,
       speakingSec: speakingSec(record.speakingSegments),
+      speakingSecRedetected: speakingSec(redetectSpeaking(record.audioSamples)),
       volumeStability: volumeStability(record.audioSamples, record.speakingSegments),
       faceDetectedRatio: faceSamples.length ? detected.length / faceSamples.length : 0,
       smileAvg: average(detected.map((s) => s.smile ?? 0)),
@@ -80,6 +97,7 @@ export const COLUMNS = [
   { group: 'もとの値', label: '30°以上(秒)', get: (a) => a.metrics.validBowSec, digits: 1 },
   { group: 'もとの値', label: 'ワード点', get: (a) => a.metrics.wordPoints, digits: 0 },
   { group: 'もとの値', label: '発話(秒)', get: (a) => a.metrics.speakingSec, digits: 1 },
+  { group: 'もとの値', label: '発話・今の判定(秒)', get: (a) => a.metrics.speakingSecRedetected, digits: 1 },
   { group: 'もとの値', label: '音量安定', get: (a) => a.metrics.volumeStability, digits: 2 },
   { group: 'もとの値', label: '顔検出率', get: (a) => a.metrics.faceDetectedRatio, digits: 2 },
   { group: 'もとの値', label: '笑み', get: (a) => a.metrics.smileAvg, digits: 2 },
