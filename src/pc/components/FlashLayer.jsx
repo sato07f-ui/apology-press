@@ -8,19 +8,38 @@ const MAX_FULL_FLASHES_PER_SEC = 3
 const MIN_FULL_FLASH_INTERVAL_MS = 1000 / MAX_FULL_FLASHES_PER_SEC
 
 /**
+ * 強さがこれ以上上がったら、予約済みのフラッシュを待たずに間隔を詰め直す。
+ * 角度の小さな揺れ（直立時の 0〜4° など）では詰め直さないように、ある程度の幅をとる
+ */
+const RESCHEDULE_STEP = 0.2
+
+/** 強さ 0〜1 → フラッシュの平均間隔（ミリ秒）。0 で約 1.6 秒、1 で約 0.15 秒 */
+const intervalFor = (level) => Math.max(110, Math.round(1600 - level * 1450))
+
+/**
  * 全画面の明滅は 1 秒に 3 回まで（光過敏への配慮）。それ以上は画面端のストロボで量を見せる。
  * @param {{ intensity: number, soundEnabled?: boolean }} props  0〜1。お辞儀の角度が深いほど大きくする
  */
 export default function FlashLayer({ intensity = 0, soundEnabled = true }) {
-  const clamped = Math.max(0, Math.min(0.25, Number.isFinite(intensity) ? intensity : 0))//これがシャッター頻度。最小値を暫定的に
-  //0.25にしていますほんとうは1。intensityが有限値であるかつ0~1であれば、その値にセットされる
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0))
 
   const [fullActive, setFullActive] = useState(false)
   const [edgeActive, setEdgeActive] = useState(false)
   const [edgeOpacity, setEdgeOpacity] = useState(0)
 
   const lastFullFlashAtRef = useRef(0)
-  const timersRef = useRef([])
+  const timersRef = useRef([]) // 光を消すためのタイマー
+
+  // 強さは 10 回/秒ほど変わる。変わるたびにタイマーを作り直すと、
+  // 予約したフラッシュが発火する前に取り消され続けて光らなくなるので、ref に入れて発火のときに読む
+  const intensityRef = useRef(clamped)
+  // 強さが大きく上がったときに、予約を詰め直す関数（下の useEffect の中で作る）
+  const speedUpRef = useRef(null)
+
+  useEffect(() => {
+    intensityRef.current = clamped
+    speedUpRef.current?.()
+  }, [clamped])
 
   useEffect(() => {
     const clearAllTimers = () => {
@@ -53,31 +72,44 @@ export default function FlashLayer({ intensity = 0, soundEnabled = true }) {
       }
     }
 
-    // intensity 0〜1 に応じて発火間隔を変える（通常時はゆっくり、深いお辞儀で連写）
-    const intervalMs = Math.max(110, Math.round(1600 - clamped * 1450))
     let cancelled = false
+    let pending = null // 予約中の次のフラッシュ { id, level }（level は予約したときの強さ）
 
+    // 強さに応じた間隔で、次のフラッシュを 1 つ予約する（通常時はゆっくり、深いお辞儀で連写）
     const scheduleNext = () => {
       if (cancelled) return
-      const jitter = intervalMs * (0.65 + Math.random() * 0.7)
+      const level = intensityRef.current
+      const delay = intervalFor(level) * (0.65 + Math.random() * 0.7) // ばらつきを入れる
       const id = setTimeout(() => {
+        pending = null
         if (cancelled) return
+        const now = intensityRef.current // 発火する時点の強さを使う
         // 強度が低いときは空振りも混ぜて自然な記者会見の空気にする
-        if (Math.random() < 0.25 + clamped * 0.75) {
-          triggerFlash(clamped)
+        if (Math.random() < 0.25 + now * 0.75) {
+          triggerFlash(now)
         }
         scheduleNext()
-      }, jitter)
-      timersRef.current.push(id)
+      }, delay)
+      pending = { id, level }
+    }
+
+    // 直立中は最長 2 秒ほど先まで予約されているので、お辞儀を始めたらその予約を待たずに連写へ移る
+    speedUpRef.current = () => {
+      if (!pending || intensityRef.current - pending.level < RESCHEDULE_STEP) return
+      clearTimeout(pending.id)
+      pending = null
+      scheduleNext()
     }
 
     scheduleNext()
 
     return () => {
       cancelled = true
+      if (pending) clearTimeout(pending.id)
+      speedUpRef.current = null
       clearAllTimers()
     }
-  }, [clamped, soundEnabled])
+  }, [soundEnabled])
 
   return (
     <div className={styles.layer} aria-hidden="true">
