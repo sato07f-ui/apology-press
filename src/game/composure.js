@@ -2,7 +2,7 @@
 // 設定：config/scoring.js の COMPOSURE。今は /debug/scoring で比べるだけで、合計点には入れていない。
 // 純粋な関数。画面やセンサーに依存させないこと。
 
-import { BOW_START_DEG } from '../config/bow.js'
+import { BOW_START_DEG, BOW_VALID_DEG } from '../config/bow.js'
 import { COMPOSURE } from '../config/scoring.js'
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
@@ -11,20 +11,54 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const fallOff = (value, full, zero) => clamp01(1 - (value - full) / (zero - full))
 
 /**
- * 顔のサンプルごとに「その時お辞儀をしていたか」を調べ、使えるサンプルだけを返す。
- * 使える＝顔が映っていて向きが取れており、お辞儀中（BOW_START_DEG 以上）ではない。
+ * お辞儀をしていた時間帯を返す（前後に BOW_MARGIN_MS ずつ広げる）。
+ * 角度が BOW_START_DEG 以上の続きを 1 つの区間とし、その中で BOW_VALID_DEG に届いたものだけをお辞儀とみなす。
+ * 立っているときの角度が 10° 前後あると、少し体が傾いただけで BOW_START_DEG を超えるため、
+ * 「BOW_START_DEG 以上ならお辞儀中」としてしまうと、お辞儀していない時間まで計算から外れてしまう。
+ * 角度が null（人が映っていない）のサンプルは、直前の状態のままとみなす。
+ *
+ * @returns {{ from: number, to: number }[]}
+ */
+function bowIntervals(bowSamples) {
+  const intervals = []
+  let current = null // { start, end, max }
+  const close = () => {
+    if (current && current.max >= BOW_VALID_DEG) {
+      intervals.push({
+        from: current.start - COMPOSURE.BOW_MARGIN_MS,
+        to: current.end + COMPOSURE.BOW_MARGIN_MS,
+      })
+    }
+    current = null
+  }
+  for (const { t, angle } of bowSamples ?? []) {
+    if (angle == null) continue
+    if (angle >= BOW_START_DEG) {
+      if (!current) current = { start: t, end: t, max: angle }
+      current.end = t
+      current.max = Math.max(current.max, angle)
+    } else {
+      close()
+    }
+  }
+  close()
+  return intervals
+}
+
+/**
+ * 計算に使える顔のサンプルだけを返す。
+ * 使える＝顔が映っていて向きが取れており、お辞儀の時間帯（bowIntervals）に入っていない。
  * お辞儀中は頭が大きく動くのが当たり前なので、落ち着きの計算から外す。
- * スマホの角度がまだ届いていない・人が映っていない（angle: null）ときは、お辞儀していないとみなす。
+ * スマホの角度が届いていないときは、お辞儀の時間帯がないので、すべて使う。
  */
 function uprightFaceSamples(faceSamples, bowSamples) {
-  const bows = bowSamples ?? []
-  let i = -1 // その顔サンプルの時刻より前で、いちばん新しい角度サンプルの番号
-  return (faceSamples ?? []).filter((face) => {
-    while (i + 1 < bows.length && bows[i + 1].t <= face.t) i++
-    const angle = i >= 0 ? bows[i].angle : null
-    const bowing = angle != null && angle >= BOW_START_DEG
-    return face.detected && face.yaw != null && !bowing
-  })
+  const intervals = bowIntervals(bowSamples)
+  return (faceSamples ?? []).filter(
+    (face) =>
+      face.detected &&
+      face.yaw != null &&
+      !intervals.some(({ from, to }) => face.t >= from && face.t <= to),
+  )
 }
 
 /**
@@ -51,8 +85,12 @@ export function measureComposure(faceSamples, bowSamples) {
     const dt = cur.t - prev.t
     // 間が空いている（顔を見失った・お辞儀をはさんだ）ときは、その間の変化は数えない
     if (dt <= 0 || dt > COMPOSURE.MAX_GAP_MS) continue
+    const headStep = Math.abs(cur.yaw - prev.yaw) + Math.abs(cur.roll - prev.roll)
+    // 1 回で人の首が回りきれないほど変わったら、顔の向きの検出のまちがいとみなして数えない
+    // （向きが一瞬 -78° に飛んで戻る、といったことがある。1 回だけで値を大きくふくらませてしまう）
+    if (headStep > COMPOSURE.MAX_HEAD_STEP_DEG) continue
     measuredMs += dt
-    headMove += Math.abs(cur.yaw - prev.yaw) + Math.abs(cur.roll - prev.roll)
+    headMove += headStep
     gazeMove += Math.abs((cur.gazeX ?? 0) - (prev.gazeX ?? 0))
   }
 
