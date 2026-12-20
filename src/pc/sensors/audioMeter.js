@@ -5,6 +5,7 @@ import {
   SPEAKING_END_RMS,
   SPEAKING_SILENCE_MS,
   SPEAKING_START_MS,
+  SPEAKING_START_RATIO,
   SPEAKING_START_RMS,
 } from '../../config/audio.js'
 
@@ -15,35 +16,45 @@ const SAMPLE_INTERVAL_MS = 33
  * 音量の列から「喋り始めた」「黙った」を判定する。
  * マイクに依存しない純粋なロジックなので、数値を入れるだけで動作を確かめられる。
  *
+ * - 喋り始め：直近 SPEAKING_START_MS の間に、START_RMS 以上のサンプルが SPEAKING_START_RATIO の割合以上あり、
+ *   今のサンプルも START_RMS 以上のとき。声の大きさは音節ごとに上下するので、「ずっと超えていたら」だと
+ *   話していても判定されないことが多かった（#38）。
+ * - 黙った：喋っている間、END_RMS 未満が SPEAKING_SILENCE_MS 続いたとき。
+ *
  * 通知する時刻は、判定が確定した時刻ではなく、実際に喋り始めた／最後に声が出ていた時刻。
- * （喋り始めは 100ms、黙ったのは 600ms 遅れて確定するため、その分をさかのぼる）
+ * （喋り始めは直近の中で最初に START_RMS を超えた時刻、黙ったのは最後に END_RMS 以上だった時刻にさかのぼる）
  *
  * @param {(speaking: boolean, t: number) => void} onChange
  * @returns {{ update: (t: number, rms: number) => void, flush: () => void }}
  */
 export function createSpeakingDetector(onChange) {
   let speaking = false
-  let loudSince = null // START_RMS 以上になった時刻（喋り始めの候補）
+  let recent = [] // 喋っていない間の、直近 START_MS のサンプル { t, loud }
+  let watchingSince = null // 喋っていない状態で、サンプルを見始めた時刻
   let lastLoudAt = null // 最後に END_RMS 以上だった時刻
 
   const update = (t, rms) => {
     if (!speaking) {
-      if (rms < SPEAKING_START_RMS) {
-        loudSince = null // 一瞬の音だったので候補を捨てる
-        return
-      }
-      loudSince ??= t
-      if (t - loudSince >= SPEAKING_START_MS) {
-        speaking = true
-        lastLoudAt = t
-        onChange(true, loudSince)
-      }
+      const loud = rms >= SPEAKING_START_RMS
+      watchingSince ??= t
+      recent.push({ t, loud })
+      recent = recent.filter((s) => t - s.t < SPEAKING_START_MS)
+
+      // 見始めてから START_MS 経っていないと、直近の割合を正しく出せない（サンプルが少なすぎる）
+      if (!loud || t - watchingSince < SPEAKING_START_MS) return
+      const loudCount = recent.filter((s) => s.loud).length
+      if (loudCount / recent.length < SPEAKING_START_RATIO) return
+
+      speaking = true
+      lastLoudAt = t
+      onChange(true, recent.find((s) => s.loud).t)
     } else {
       if (rms >= SPEAKING_END_RMS) {
         lastLoudAt = t
       } else if (t - lastLoudAt >= SPEAKING_SILENCE_MS) {
         speaking = false
-        loudSince = null
+        recent = []
+        watchingSince = null
         onChange(false, lastLoudAt)
       }
     }
