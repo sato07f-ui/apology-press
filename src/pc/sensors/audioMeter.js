@@ -61,16 +61,19 @@ export function createSpeakingDetector(onChange) {
 }
 
 /**
- * マイクの音量を測り始める。約 30 回/秒で onSample を呼ぶ。
+ * マイクを開く（使用許可・音を読む AnalyserNode の準備）。測るのは startAudioMeter。
+ * 起動には 1〜3 秒ほどかかるので、/pc では画面を開いたときに 1 回だけ開き、会見ごとに使い回す（#37）。
  * 外付けマイクを Windows の「既定の録音デバイス」にしておけば、それが使われる。
  *
- * @param {{
- *   onSample: (sample: { t: number, rms: number }) => void,
- *   onSpeakingChange?: (speaking: boolean, t: number) => void,  // 喋り始めた（true）／黙った（false）
- * }} handlers
- * @returns {Promise<{ stop: () => void, deviceLabel: string }>}
+ * @returns {Promise<{
+ *   audioContext: AudioContext,
+ *   analyser: AnalyserNode,
+ *   deviceLabel: string,
+ *   isLive: () => boolean,  // まだ使えるか（マイクが抜かれるなどで止まっていないか）
+ *   close: () => void,      // マイクを止める
+ * }>}
  */
-export async function startAudioMeter(handlers) {
+export async function openMicrophone() {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       // 自動音量調整を切る。オンのままだと小さい声も大きくされ、声の大きさで採点できない
@@ -83,13 +86,50 @@ export async function startAudioMeter(handlers) {
     video: false,
   })
 
-  // マイクの音を AnalyserNode に流す。スピーカーにはつながないので、自分の声は聞こえない
+  // マイクの音を AnalyserNode に流す。スピーカーにはつながないので、自分の声は聞こえない。
+  // 画面を開いた直後（まだクリックやキー操作がない）に作ると、AudioContext は止まった状態（suspended）で
+  // 作られる。動かすのは startAudioMeter（会見の開始時）で行う
   const audioContext = new AudioContext()
-  await audioContext.resume() // ボタンを押した直後なら再生が許可されている
   const source = audioContext.createMediaStreamSource(stream)
   const analyser = audioContext.createAnalyser()
   analyser.fftSize = 2048 // 一度に読む波形の長さ（約 43ms 分）
   source.connect(analyser)
+
+  return {
+    audioContext,
+    analyser,
+    deviceLabel: stream.getAudioTracks()[0].label,
+    isLive: () => stream.getAudioTracks().some((track) => track.readyState === 'live'),
+    close: () => {
+      stream.getTracks().forEach((track) => track.stop())
+      // AudioContext は 2 回 close するとエラーになるので、閉じていないときだけ
+      if (audioContext.state !== 'closed') audioContext.close()
+    },
+  }
+}
+
+/**
+ * マイクの音量を測り始める。約 30 回/秒で onSample を呼ぶ。
+ *
+ * @param {{
+ *   onSample: (sample: { t: number, rms: number }) => void,
+ *   onSpeakingChange?: (speaking: boolean, t: number) => void,  // 喋り始めた（true）／黙った（false）
+ * }} handlers
+ * @param {Awaited<ReturnType<typeof openMicrophone>>} [microphone]
+ *   openMicrophone で開いたマイク。渡したときは使い回し、stop してもマイクは止めない。
+ *   渡さないときは、ここで開いて stop で止める（/debug/sensors 用）。
+ * @returns {Promise<{ stop: () => void, deviceLabel: string }>}
+ */
+export async function startAudioMeter(handlers, microphone) {
+  const mic = microphone ?? (await openMicrophone())
+  const { audioContext, analyser } = mic
+
+  // 止まっていたら動かす。会見はキー操作のあとに始まるので、ここでは動かすことが許可されている。
+  // 動き出すまでの一瞬は音量 0 が記録されるだけなので、待たない
+  //（許可されていないと resume は終わらないまま待たされるため、await すると測り始められなくなる）
+  if (audioContext.state !== 'running') {
+    audioContext.resume().catch((error) => console.warn('[audioMeter] AudioContext を動かせません', error))
+  }
 
   const buffer = new Float32Array(analyser.fftSize)
   const detector = createSpeakingDetector((speaking, t) => handlers.onSpeakingChange?.(speaking, t))
@@ -107,12 +147,11 @@ export async function startAudioMeter(handlers) {
   }, SAMPLE_INTERVAL_MS)
 
   return {
-    deviceLabel: stream.getAudioTracks()[0].label,
+    deviceLabel: mic.deviceLabel,
     stop: () => {
       clearInterval(timer)
       detector.flush()
-      stream.getTracks().forEach((track) => track.stop())
-      audioContext.close()
+      if (!microphone) mic.close() // 自分で開いたマイクだけ止める
     },
   }
 }
