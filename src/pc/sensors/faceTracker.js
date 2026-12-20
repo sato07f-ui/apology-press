@@ -61,9 +61,55 @@ const NOT_DETECTED = {
   gazeX: null,
 }
 
+/** FaceLandmarker の設定 */
+const FACE_OPTIONS = {
+  runningMode: 'VIDEO', // 動画の 1 コマずつを解析するモード
+  numFaces: 1, // 一番大きく映っている 1 人だけ
+  outputFaceBlendshapes: true, // 表情パラメーターを出力する（これがないと笑顔などが取れない）
+  outputFacialTransformationMatrixes: true, // 顔の向きを出力する（頭の動きの採点に使う）
+}
+
+/** 作った FaceLandmarker。1 回作ったら、ページを開いている間ずっと使い回す */
+let trackerPromise = null
+
+/**
+ * 表情解析の準備（モデルの読み込み・GPU の準備・最初の 1 回の解析）を済ませておく。
+ * 会見の開始時に準備すると、終わるまでの数秒〜20 秒ほど表情が記録されないため（#37）、
+ * 待機画面のうちに呼んでおく。2 回目以降は 1 回目の結果をそのまま返す。
+ * 失敗したときは覚えておかず、次に呼ばれたときにやり直す。
+ *
+ * @returns {Promise<{ task: FaceLandmarker, delegate: 'GPU' | 'CPU' }>}
+ */
+export function preloadFaceTracker() {
+  trackerPromise ??= (async () => {
+    const t0 = performance.now()
+    const { task, delegate } = await createVisionTask(FaceLandmarker, MODEL_PATHS.face, FACE_OPTIONS)
+    const t1 = performance.now()
+
+    // 最初の 1 回の解析は、GPU の準備などで特に遅い。小さな空の画像で 1 回解析して済ませておく
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    canvas.getContext('2d').fillRect(0, 0, 64, 64)
+    task.detectForVideo(canvas, performance.now())
+    const t2 = performance.now()
+
+    console.info(
+      `[faceTracker] 準備ができました（${delegate}）：` +
+        `モデルの読み込み ${Math.round(t1 - t0)}ms、最初の解析 ${Math.round(t2 - t1)}ms`,
+    )
+    return { task, delegate }
+  })().catch((error) => {
+    trackerPromise = null
+    throw error
+  })
+  return trackerPromise
+}
+
 /**
  * 表情の解析を始める。約 10 回/秒で onSample を呼ぶ。
  * video にはカメラ映像が映っている（startCamera 済みの）必要がある。
+ * preloadFaceTracker で準備が済んでいれば、すぐに始まる（済んでいなければ、ここで準備を待つ）。
  *
  * @param {HTMLVideoElement} video
  * サンプルの形（docs/ディレクトリ構成.md §4.1 の faceSamples）：
@@ -75,12 +121,7 @@ const NOT_DETECTED = {
  * @returns {Promise<{ stop: () => void, delegate: 'GPU' | 'CPU' }>}
  */
 export async function startFaceTracker(video, onSample) {
-  const { task, delegate } = await createVisionTask(FaceLandmarker, MODEL_PATHS.face, {
-    runningMode: 'VIDEO', // 動画の 1 コマずつを解析するモード
-    numFaces: 1, // 一番大きく映っている 1 人だけ
-    outputFaceBlendshapes: true, // 表情パラメーターを出力する（これがないと笑顔などが取れない）
-    outputFacialTransformationMatrixes: true, // 顔の向きを出力する（頭の動きの採点に使う）
-  })
+  const { task, delegate } = await preloadFaceTracker()
 
   const timer = setInterval(() => {
     // 映像の準備ができていない（まだ 1 コマも届いていない）ときは飛ばす
@@ -110,9 +151,7 @@ export async function startFaceTracker(video, onSample) {
 
   return {
     delegate,
-    stop: () => {
-      clearInterval(timer)
-      task.close()
-    },
+    // 解析を止めるだけ。FaceLandmarker は次の会見でも使うので片付けない（task.close() しない）
+    stop: () => clearInterval(timer),
   }
 }

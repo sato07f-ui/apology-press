@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { startAudioMeter } from '../sensors/audioMeter.js'
 import { describeMediaError, startCamera } from '../sensors/camera.js'
-import { startFaceTracker } from '../sensors/faceTracker.js'
+import { preloadFaceTracker, startFaceTracker } from '../sensors/faceTracker.js'
 import { startSpeech } from '../sensors/speech.js'
 import { useSideConnection } from './useSideConnection.js'
 
@@ -27,6 +27,20 @@ export function createEmptySession({ name, scandal }, startedAt) {
     speakingSegments: [], // { start, end }
     faceSamples: [], // { t, detected, smile, browInnerUp, yaw, pitch, roll, noseX, noseY, gazeX }
     transcript: '', // 確定した認識結果をつなげたもの
+  }
+}
+
+/**
+ * 開発中だけ、会見の開始から各センサーの最初のデータが届くまでの時間をコンソールに出す（#37）。
+ * 同じ名前は 1 回だけ出す。
+ * @param {number} startedAt
+ */
+function createTimingLogger(startedAt) {
+  const logged = new Set()
+  return (label) => {
+    if (!import.meta.env.DEV || logged.has(label)) return
+    logged.add(label)
+    console.info(`[sensor-timing] ${label}：会見の開始から ${Date.now() - startedAt}ms`)
   }
 }
 
@@ -82,6 +96,15 @@ export function usePressSession(options) {
     stoppersRef.current = []
   }, [])
 
+  // 表情解析の準備（モデルの読み込みなど）は時間がかかるので、画面を開いたらすぐに始めておく（#37）。
+  // 失敗しても、会見の開始時（startFaceTracker）にもう一度やり直すので、ここでは警告だけ出す
+  useEffect(() => {
+    if (!videoRef) return
+    preloadFaceTracker().catch((error) =>
+      console.warn('[usePressSession] 表情解析の準備に失敗しました。会見の開始時にやり直します', error),
+    )
+  }, [videoRef])
+
   const start = useCallback((info) => {
     if (sessionRef.current) return // 記録中なら何もしない（二重に始めない）
     const session = createEmptySession(info, Date.now())
@@ -92,6 +115,7 @@ export function usePressSession(options) {
 
     // この会見の記録中かどうか。stop したあとに遅れて届いたデータを捨てるために使う
     const isCurrent = () => sessionRef.current === session
+    const logTiming = createTimingLogger(session.startedAt)
 
     // --- 音声認識 ---
     const speech = startSpeech({
@@ -108,7 +132,11 @@ export function usePressSession(options) {
     // --- 音量と発話区間 ---
     // マイクの起動は待ち時間がある（許可ダイアログなど）ので、終わるのを待たずに start は戻る
     startAudioMeter({
-      onSample: (sample) => isCurrent() && session.audioSamples.push(sample),
+      onSample: (sample) => {
+        if (!isCurrent()) return
+        logTiming('音量の最初のデータ')
+        session.audioSamples.push(sample)
+      },
       onSpeakingChange: (speaking, t) => {
         if (!isCurrent()) return
         if (speaking) {
@@ -125,6 +153,7 @@ export function usePressSession(options) {
           meter.stop()
           return
         }
+        logTiming('マイクの起動')
         stoppersRef.current.push(meter.stop)
       })
       .catch((error) => setSensorError(`マイク：${describeMediaError(error)}`))
@@ -142,8 +171,13 @@ export function usePressSession(options) {
           camera.stop()
           return
         }
+        logTiming('カメラの起動')
         stoppersRef.current.push(camera.stop)
-        return startFaceTracker(video, (sample) => isCurrent() && session.faceSamples.push(sample))
+        return startFaceTracker(video, (sample) => {
+          if (!isCurrent()) return
+          logTiming('表情の最初のデータ')
+          session.faceSamples.push(sample)
+        })
       })
       .then((face) => {
         if (!face) return // カメラの時点で中止した
