@@ -1,5 +1,6 @@
-// 【検証中・パターン1】落ち着き：会見中に頭や視線がどれだけ動いたか（キョロキョロ・そわそわ）。担当：B
-// 設定：config/scoring.js の COMPOSURE。今は /debug/scoring で比べるだけで、合計点には入れていない。
+// 落ち着き：会見中に頭や視線がどれだけ動いたか（キョロキョロ・そわそわ）。担当：B
+// 採点の「落ち着き」（WEIGHTS.composure）に使う（#43 で、以前の「声の落ち着き」から置き換え）。
+// 設定：config/scoring.js の COMPOSURE、仕様：docs/要件定義書.md §5
 // 純粋な関数。画面やセンサーに依存させないこと。
 
 import { BOW_START_DEG, BOW_VALID_DEG } from '../config/bow.js'

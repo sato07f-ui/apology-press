@@ -5,7 +5,7 @@
 export const sampleResult = {
   total: 87,
   title: '誠意が伝わった',
-  breakdown: { bowDepth: 25, bowDuration: 18, words: 16, voice: 14, face: 14 },
+  breakdown: { bowDepth: 25, bowDuration: 18, words: 16, composure: 14, face: 14 },
   bow: {
     startAt: 1734500012000,
     peakAt: 1734500013200,

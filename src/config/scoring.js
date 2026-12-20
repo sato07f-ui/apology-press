@@ -7,7 +7,7 @@ export const WEIGHTS = {
   bowDepth: 30, // お辞儀の深さ
   bowDuration: 20, // お辞儀の長さ
   words: 20, // 謝罪ワード
-  voice: 15, // 声
+  composure: 15, // 落ち着き（頭・視線の動き）。以前の「声の落ち着き」（音量のばらつき）から置き換え（#43）
   face: 15, // 表情
 }
 
@@ -20,15 +20,6 @@ export const BOW_DURATION_FULL_SEC = 3
 /** ワード点の合計がこれだけあれば「謝罪ワード」が満点 */
 export const WORDS_FULL_POINTS = 10
 
-/** 発話時間がこれだけあれば「声」の発話時間の部分が満点（秒） */
-export const VOICE_FULL_SPEAKING_SEC = 2
-
-/**
- * 発話中の音量のばらつき（変動係数 ＝ 標準偏差 ÷ 平均）がこれ以上なら「音量の安定」が 0 点。
- * 安定度 ＝ clamp(1 − 変動係数 ÷ VOICE_CV_ZERO, 0, 1)
- */
-export const VOICE_CV_ZERO = 1.0
-
 /** 表情の計算式：clamp(BASE − 笑み × SMILE_PENALTY ＋ 困り眉 × BROW_BONUS, 0, 1) */
 export const FACE = {
   BASE: 0.6,
@@ -39,18 +30,23 @@ export const FACE = {
 }
 
 /**
- * 【検証中・パターン1】落ち着き（頭の動き・視線の動き）。今はまだ合計点には入れず、/debug/scoring で比べるだけ。
- * 仕組み：src/game/composure.js
- * 1 秒あたりの動きの量が FULL 以下なら満点、ZERO 以上なら 0 点、その間は直線で下がる。
- * 値は仮。保存した記録の「頭(°/秒)」「視線(/秒)」を見て決め直す。
+ * 落ち着き（頭の動き・視線の動き）。会見中にキョロキョロ・そわそわしていないか（#43 で採用）。
+ * 仕組み：src/game/composure.js、配点：WEIGHTS.composure
+ * 1 秒あたりの動きの量が FULL 以下なら満点、ZERO 以上なら 0 点、その間は直線で下がる。頭と視線を HEAD_SHARE で混ぜる。
+ *
+ * FULL・ZERO は実機の記録（1 人 × 模範・キョロキョロ・視線 × 3 回、docs/採点の検証.md §4.4.1）から決めた。
+ * - 頭：模範は 5.9〜9.3、キョロキョロは 46.9〜98.2 °/秒 → 模範の最大より上に FULL、キョロキョロの最小の手前に ZERO
+ * - 視線：模範は 0.30〜0.46、視線を泳がせると 1.64〜1.96 /秒 → 同じ考え方
+ * この値で、模範は 3 回とも 15 点、キョロキョロは 3〜4 点、視線は 3〜7 点になる。
+ * 試したのは 1 人・1 台の PC だけなので、会場の PC とカメラで値がずれたら決め直す。
  */
 export const COMPOSURE = {
   /** 頭の動き（左右の首振り ＋ 首かしげ の角度の変化、度/秒） */
-  HEAD_SPEED_FULL: 5,
-  HEAD_SPEED_ZERO: 40,
+  HEAD_SPEED_FULL: 10,
+  HEAD_SPEED_ZERO: 45,
   /** 視線の動き（左右の視線の変化、-1〜1 の値の変化/秒） */
-  GAZE_SPEED_FULL: 0.3,
-  GAZE_SPEED_ZERO: 3,
+  GAZE_SPEED_FULL: 0.5,
+  GAZE_SPEED_ZERO: 1.6,
   /** 頭と視線の比重（足して 1） */
   HEAD_SHARE: 0.5,
   /** 測れた時間（顔が映っていて、お辞儀していない時間）がこれ未満なら、測れなかったとして 0 点（秒） */
